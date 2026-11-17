@@ -12,7 +12,10 @@ class UtilizadorController extends Controller
      */
     public function index()
     {
-        $reservas = auth()->user()->reservas()->with('espaco')->get();
+        $reservas = auth()->user()->reservas()
+            ->where('estado', '!=', 'CANCELADA')
+            ->with('espaco')
+            ->get();
 
         return view('utilizadores.reservas', compact('reservas'));
     }
@@ -58,10 +61,24 @@ class UtilizadorController extends Controller
         // ver a reserva se for do user
         $reserva = auth()->user()->reservas()->findOrFail($id);
 
-        $espacos = Espaco::where('ativo', true)->get(); // so salas que podem ser reservadas
+        
+        $estadosPermitidos = ['PENDENTE', 'APROVADA'];
+        
+        if(!in_array($reserva->estado, $estadosPermitidos, true))
+            {
+                return back()->with('erro', 'Não é possível alterar uma reserva que não esteja pendente ou aprovada.');       
 
-        return view('utilizadores.alterarReserva', compact('reserva', 'espacos'));
-    }
+        }
+
+        
+        if ($reserva->inicio->lt(now()->addMinute(30))) {
+            return back()->with('erro', 'Não é possível alterar uma reserva que vá começar em menos de 30 minutos.');
+            }
+            
+            $espacos = Espaco::where('ativo', true)->get(); // so salas que podem ser reservadas
+            
+            return view('utilizadores.alterarReserva', compact('reserva', 'espacos'));
+}
 
     public function cancelarReserva(string $id)
     {
