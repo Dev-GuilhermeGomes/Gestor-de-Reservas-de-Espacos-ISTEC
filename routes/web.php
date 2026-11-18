@@ -21,10 +21,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/reservar', [UtilizadorController::class, 'reservar'])
         ->middleware('perfil:UTILIZADOR,ADMINISTRADOR');
     Route::get('/reservas', [UtilizadorController::class, 'index'])
-        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR');//feito
+        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('reservas.index');//feito
     Route::delete('/reservas/cancelar/{id}', [UtilizadorController::class, 'cancelarReserva']) // DELETE?
         ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('cancelarReserva');//feito
     Route::get('/reservas/alterar/{id}', [UtilizadorController::class, 'alterarReserva'])
         ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('alterarReserva');
-
+    Route::put('/reservas/atualizar/{id}', [UtilizadorController::class, 'atualizarReserva'])
+        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('atualizarReserva');
 });

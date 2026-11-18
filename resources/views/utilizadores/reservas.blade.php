@@ -4,7 +4,7 @@
 
 @section('conteudo')
 
-    
+
     @if (session('sucesso'))
     <div class="alerta alerta-cancelado" role="status">
         {{ session('sucesso') }}
@@ -19,10 +19,25 @@
     <div class="cartao reservas-cartao">
         <div class="reservas-filtros">
             <nav class="separadores" aria-label="Estado das reservas">
-                <span class="ativo" aria-current="page">Aprovados</span>
-                <span>Recusados</span>
-                <span>Todos</span>
-            </nav>
+                <a href="{{ route('reservas.index', ['filtro' => 'aprovadas']) }}"
+                   class="{{ $filtro === 'aprovadas' ? 'ativo' : '' }}"
+                   aria-current="{{ $filtro === 'aprovadas' ? 'page' : 'false' }}">
+                    Aprovados
+                </a>
+                
+               
+                <a href="{{ route('reservas.index', ['filtro' => 'recusadas']) }}"
+                class="{{ $filtro === 'recusadas' ? 'ativo' : '' }}"
+                aria-current="{{ $filtro === 'recusadas' ? 'page' : 'false' }}">
+                Recusados
+            </a>
+            
+            <a href="{{ route('reservas.index', ['filtro' => 'todos']) }}"
+            class="{{ $filtro === 'todos' ? 'ativo' : '' }}"
+            aria-current="{{ $filtro === 'todos' ? 'page' : 'false' }}">
+            Todos
+        </a>
+        </nav>
 
             
         </div>
