@@ -18,14 +18,17 @@ Route::middleware('auth')->group(function () {
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::view('/admin', 'area', ['titulo' => 'Área da Administração'])
         ->middleware('perfil:ADMINISTRADOR');
-    Route::post('/reservar', [UtilizadorController::class, 'reservar'])
-        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR');
-    Route::get('/reservas', [UtilizadorController::class, 'index'])
-        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('reservas.index');//feito
-    Route::delete('/reservas/cancelar/{id}', [UtilizadorController::class, 'cancelarReserva']) // DELETE?
-        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('cancelarReserva');//feito
-    Route::get('/reservas/alterar/{id}', [UtilizadorController::class, 'alterarReserva'])
-        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('alterarReserva');
-    Route::put('/reservas/atualizar/{id}', [UtilizadorController::class, 'atualizarReserva'])
-        ->middleware('perfil:UTILIZADOR,ADMINISTRADOR')->name('atualizarReserva');
+
+    Route::middleware('perfil:UTILIZADOR,ADMINISTRADOR')
+        ->prefix('reservas')
+        ->name('reservas.')
+        ->controller(UtilizadorController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{reserva}/editar', 'edit')->name('edit');
+            Route::put('/{reserva}', 'update')->name('update');
+            // PATCH e nao DELETE: cancelar so muda o estado, a reserva continua na base de dados
+            Route::patch('/{reserva}/cancelar', 'cancelar')->name('cancelar');
+        });
 });

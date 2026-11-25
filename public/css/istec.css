@@ -78,3 +78,6 @@ td{padding:12px 10px;border-bottom:1px solid var(--borda)}
 .alterar-reserva-acoes .btn{padding:8px 14px;border-radius:3px;font-size:.85rem}
 .alterar-reserva-acoes .btn-cancelar{color:var(--texto)}
 @media(max-width:800px){.painel{flex-direction:column}.lateral{width:100%}}
+.paginacao{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0 4px}
+.paginacao-info{color:#5b6b7d}
+.paginacao .desativado{opacity:.45;cursor:default;pointer-events:none}

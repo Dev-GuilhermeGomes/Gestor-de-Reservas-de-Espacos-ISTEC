@@ -2,178 +2,118 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\EstadoReserva;
+use App\Http\Requests\ReservaRequest;
 use App\Models\Espaco;
+use App\Models\Reserva;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
 
 class UtilizadorController extends Controller
 {
     /**
-     * Display a listing of the resource.
+     * Lista as reservas do utilizador, filtradas por estado (as canceladas nunca aparecem).
      */
-    public function index(Request $request)
+    public function index(Request $request): View
     {
-
-     $dados =$request->validate([
-        'filtro' => 'sometimes|in:aprovadas,recusadas,todos',
-     ]);
+        $dados = $request->validate([
+            'filtro' => 'sometimes|in:aprovadas,recusadas,todos',
+        ]);
         $filtro = $dados['filtro'] ?? 'aprovadas';
-        
-
 
         $consulta = auth()->user()->reservas()
-        ->where('estado', '!=', 'CANCELADA')
-        ->with('espaco');
+            ->where('estado', '!=', EstadoReserva::Cancelada)
+            ->with('espaco:id,nome');
 
-    if ($filtro === 'aprovadas') {
-        $consulta->where('estado', 'APROVADA');
-    } elseif ($filtro === 'recusadas') {
-        $consulta->where('estado', 'RECUSADA');
-    }
-
-    $reservas = $consulta->get();
-
-    return view('utilizadores.reservas', compact('reservas', 'filtro'));
-}
-
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        //
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        //
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(string $id)
-    {
-        //
-    }
-
-    public function atualizarReserva(Request $request, string $id)
-    {
-        $reserva = auth()->user()->reservas()->findOrFail($id);// vai buscar a reserva do user logado, se nao existir da erro 404
-
-         $estadosPermitidos = ['PENDENTE', 'APROVADA'];// so pode alterar se estiver pendente ou aprovada
-        if(!in_array($reserva->estado, $estadosPermitidos, true))
-            {
-                return redirect()->route('reservas.index')->with('erro', 'Não é possível alterar uma reserva que não esteja pendente ou aprovada.');       
-
+        if ($filtro === 'aprovadas') {
+            $consulta->where('estado', EstadoReserva::Aprovada);
+        } elseif ($filtro === 'recusadas') {
+            $consulta->where('estado', EstadoReserva::Recusada);
         }
 
+        // ordenar por inicio aproveita o indice (utilizador_id, inicio) da base de dados
+        $reservas = $consulta
+            ->latest('inicio')
+            ->paginate(15)
+            ->withQueryString();
 
-         if ($reserva->inicio->lt(now()->addMinutes(30))) {
-            return redirect()->route('reservas.index')->with('erro', 'Não é possível alterar uma reserva que vá começar em menos de 30 minutos.');
-            }
-            
+        return view('utilizadores.reservas', compact('reservas', 'filtro'));
+    }
 
-//dados vai ficar com os dados do form, validados pelas regras de validação
-        $dados = $request->validate([ //reguest =dados do form, vem com o token de segurança, validate = valida os dados do form
-            'data' => 'required|date|after_or_equal:today',// nao pode ser uma data passada
-            'hora_inicio' => 'required|date_format:H:i',
-            'hora_fim' => 'required|date_format:H:i|after:hora_inicio', // tem que ser depois da hora de inicio
-            'espaco_id' => 'required|exists:espacos,id',
-            'motivo' => 'required|string|max:255',
+    /**
+     * Cria um pedido de reserva (fica pendente até o gestor decidir).
+     */
+    public function store(ReservaRequest $request): RedirectResponse
+    {
+        auth()->user()->reservas()->create([
+            ...$request->dadosReserva(),
+            'tipo_utilizacao_id' => $request->integer('tipo_utilizacao_id'),
+            'participantes' => $request->integer('participantes'),
+            'estado' => EstadoReserva::Pendente,
+        ]);
 
+        return redirect()->route('reservas.index')->with('sucesso', 'Pedido de reserva enviado.');
+    }
 
-        ],
-        [
-            'data.after_or_equal' => 'A data da reserva deve ser hoje ou posterior', // deixar a mensagem em portugues
+    /**
+     * Mostra o formulário para alterar uma reserva.
+     */
+    public function edit(Reserva $reserva): View
+    {
+        $this->garantirPermissao('update', $reserva);
 
-        ]
-        );// parenteses retos pq vai ser um array de regras de validação
+        $espacos = Espaco::ativos()->orderBy('nome')->get(['id', 'nome']);
 
+        return view('utilizadores.alterarReserva', compact('reserva', 'espacos'));
+    }
 
-        //deixar a hora e data juntas num unico campo, para poder comparar com a hora atual
-        $comeca = \Carbon\Carbon::createFromFormat('Y-m-d H:i', $dados['data'] . ' ' . $dados['hora_inicio']);
-        $termina = \Carbon\Carbon::createFromFormat('Y-m-d H:i', $dados['data'] . ' ' . $dados['hora_fim']);
+    /**
+     * Grava as alterações. A reserva volta a ficar pendente porque o gestor tem de aprovar o novo horário/sala.
+     */
+    public function update(ReservaRequest $request, Reserva $reserva): RedirectResponse
+    {
+        $this->garantirPermissao('update', $reserva);
 
-        //A nova hora esta em 30min?
-
-        if($comeca->lt(now()->addMinutes(30)))
-            {
-                return back()
-                    ->withInput()
-                    ->withErrors(['hora_inicio' => 'Tem de começar daqui a pelo menos 30 minutos.']);
-
-        }
-
-        $reserva->espaco_id   = $dados['espaco_id'];
-        $reserva->motivo     = $dados['motivo'];
-        $reserva->inicio  = $comeca;
-        $reserva->fim = $termina;
-        $reserva->estado     = 'PENDENTE';
-        $reserva->save();
-
+        $reserva->update([...$request->dadosReserva(), 'estado' => EstadoReserva::Pendente]);
 
         return redirect()->route('reservas.index')->with('sucesso', 'Reserva alterada.');
     }
 
-
     /**
-     * Remove the specified resource from storage.
+     * Cancela a reserva (não apaga: muda o estado para CANCELADA).
      */
-    public function alterarReserva(string $id)
+    public function cancelar(Reserva $reserva): RedirectResponse
     {
-        // ver a reserva se for do user
-        $reserva = auth()->user()->reservas()->findOrFail($id);
+        $this->garantirPermissao('delete', $reserva);
 
-        
-        $estadosPermitidos = ['PENDENTE', 'APROVADA'];
-        
-        if(!in_array($reserva->estado, $estadosPermitidos, true))
-            {
-                return back()->with('erro', 'Não é possível alterar uma reserva que não esteja pendente ou aprovada.');       
+        $reserva->update(['estado' => EstadoReserva::Cancelada]);
 
-        }
-
-        
-        if ($reserva->inicio->lt(now()->addMinute(30))) {
-            return back()->with('erro', 'Não é possível alterar uma reserva que vá começar em menos de 30 minutos.');
-            }
-            
-            $espacos = Espaco::where('ativo', true)->get(); // so salas que podem ser reservadas
-            
-            return view('utilizadores.alterarReserva', compact('reserva', 'espacos'));
-}
-
-    public function cancelarReserva(string $id)
-    {
-        // ver a reserva se for do user
-        $reserva = auth()->user()->reservas()->findOrFail($id);
-
-        //so 'e cancelavel se :
-        $estadosPermitidos = ['PENDENTE', 'APROVADA'];
-
-        if(!in_array($reserva->estado, $estadosPermitidos, true))
-        {
-            return back()->with('erro', 'Não é possível cancelar uma reserva que não esteja pendente ou aprovada.');       
-
-        }
-
-        if ($reserva->inicio->lt(now()->addMinute(30))) {
-            return back()->with('erro', 'Não é possível cancelar uma reserva que vá começar em menos de 30 minutos.');
-        }
-        $reserva->estado = 'CANCELADA';
-        $reserva->save();
         return back()->with('sucesso', 'Reserva cancelada.');
     }
 
-} 
+    /**
+     * Pergunta à ReservaPolicy se o utilizador pode fazer a ação.
+     * Se a reserva não for dele: 404. Se já não puder ser mexida: volta à lista com a mensagem de erro.
+     *
+     * @throws HttpResponseException
+     */
+    private function garantirPermissao(string $acao, Reserva $reserva): void
+    {
+        $resposta = Gate::inspect($acao, $reserva);
+
+        if ($resposta->allowed()) {
+            return;
+        }
+
+        if ($resposta->status() === 404) {
+            abort(404);
+        }
+
+        throw new HttpResponseException(
+            redirect()->route('reservas.index')->with('erro', $resposta->message())
+        );
+    }
+}
