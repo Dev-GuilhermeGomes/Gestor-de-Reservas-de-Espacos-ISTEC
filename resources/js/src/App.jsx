@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import AppLayout from './components/AppLayout.jsx';
-import { ChallengePage, LoginPage, TwoFactorSetupPage } from './pages/AuthPages.jsx';
+import { ChallengePage, LoginPage } from './pages/AuthPages.jsx';
 import { AdminPage, DashboardPage, ReservationPage } from './pages/DashboardPages.jsx';
+import SecurityPage from './pages/SecurityPage.jsx';
 import {
     CreateRoomPage,
     CreateUnavailabilityPage,
@@ -20,10 +21,10 @@ import { ServerErrors } from './components/Forms.jsx';
 const pages = {
     'auth.login': LoginPage,
     'auth.two-factor-challenge': ChallengePage,
-    'auth.two-factor-setup': TwoFactorSetupPage,
     dashboard: DashboardPage,
     admin: AdminPage,
     'user.reservation': ReservationPage,
+    'user.security': SecurityPage,
     'manager.requests': ManagerRequestsPage,
     'manager.reject': RefusalPage,
     'manager.reason': RefusalReasonPage,
@@ -40,10 +41,10 @@ const pages = {
 const pageTitles = {
     'auth.login': 'Entrar',
     'auth.two-factor-challenge': 'Verificação',
-    'auth.two-factor-setup': 'Configurar autenticação',
     dashboard: 'Início',
     admin: 'Área da Administração',
     'user.reservation': 'Reservar espaço',
+    'user.security': 'Segurança da conta',
     'manager.requests': 'Pedidos de reserva',
     'manager.reject': 'Recusar reserva',
     'manager.reason': 'Motivo da recusa',
