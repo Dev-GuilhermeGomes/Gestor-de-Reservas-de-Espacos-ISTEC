@@ -126,7 +126,8 @@ class UtilizadorController extends Controller
             'estado' => EstadoReserva::Pendente,
         ]);
 
-        return redirect()->route('reservas.index')->with('sucesso', 'Pedido de reserva enviado.');
+        // em "Todos", porque o pedido fica pendente e nao apareceria em "Aprovados"
+        return redirect()->route('reservas.index', ['filtro' => 'todos'])->with('sucesso', 'Pedido de reserva enviado.');
     }
 
     /**
@@ -150,7 +151,7 @@ class UtilizadorController extends Controller
 
         $reserva->update([...$request->dadosReserva(), 'estado' => EstadoReserva::Pendente]);
 
-        return redirect()->route('reservas.index')->with('sucesso', 'Reserva alterada.');
+        return redirect()->route('reservas.index', ['filtro' => 'todos'])->with('sucesso', 'Reserva alterada.');
     }
 
     /**

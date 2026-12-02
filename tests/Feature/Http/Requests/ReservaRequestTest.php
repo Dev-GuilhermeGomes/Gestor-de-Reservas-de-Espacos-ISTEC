@@ -49,7 +49,7 @@ class ReservaRequestTest extends TestCase
         $resposta = $this->actingAs($this->criarUtilizador())
             ->post(route('reservar'), $this->pedido($sala, '13:00', '14:00'));
 
-        $resposta->assertSessionHasNoErrors()->assertRedirect(route('reservas.index'));
+        $resposta->assertSessionHasNoErrors()->assertRedirect(route('reservas.index', ['filtro' => 'todos']));
         $this->assertDatabaseHas('reservas', ['espaco_id' => $sala->id, 'estado' => 'PENDENTE', 'participantes' => 10]);
     }
 
@@ -98,7 +98,7 @@ class ReservaRequestTest extends TestCase
         $resposta = $this->actingAs($utilizador)
             ->put(route('atualizarReserva', $reserva), $this->pedido($salaExata, '13:00', '14:00'));
 
-        $resposta->assertSessionHasNoErrors()->assertRedirect(route('reservas.index'));
+        $resposta->assertSessionHasNoErrors()->assertRedirect(route('reservas.index', ['filtro' => 'todos']));
         $this->assertSame($salaExata->id, $reserva->fresh()->espaco_id);
     }
 

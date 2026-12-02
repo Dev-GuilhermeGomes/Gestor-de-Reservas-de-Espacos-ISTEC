@@ -3,8 +3,7 @@
 @section('titulo', 'Reservar espaço')
 
 @section('conteudo')
-
-    <x-alertas/>
+    <x-cabecalho-pagina etiqueta="RESERVAR ESPAÇO" titulo="Escolhe o espaço e a hora." texto="Toca num horário livre da agenda ou preenche o pedido." />
 
     <form id="filtros" class="reservar-filtros" method="GET" action="{{ route('novaReserva') }}">
 
@@ -68,8 +67,8 @@
             @endif
         </section>
         <section class="cartao pedido-cartao">
-            <h2>Pedido de reserva</h2>
-            <p>Selecione um horário e preencha os dados da reserva.</p>
+            <h2 class="titulo-cartao">Pedido de reserva</h2>
+            <p>Escolhe um horário e preenche os dados da reserva.</p>
 
             <form id="pedido" method="POST" action="{{ route('reservar') }}">
                 @csrf
@@ -95,7 +94,7 @@
 
                 <label for="tipo_utilizacao_id">Finalidade da reserva</label>
                 <select id="tipo_utilizacao_id" name="tipo_utilizacao_id" required>
-                    <option value="">Selecione</option>
+                    <option value="">Escolhe</option>
                     @foreach ($nomesTipos as $id => $nome)
                         <option value="{{ $id }}" @selected(old('tipo_utilizacao_id', request('tipo_utilizacao_id')) == $id)>{{ $nome }}</option>
                     @endforeach
@@ -110,7 +109,7 @@
                 <input id="participantes" name="participantes" type="number" min="1" required value="{{ old('participantes', request('participantes')) }}">
                 <x-erro-campo campo="participantes" />
 
-                <button class="btn btn-reserva" type="submit">Reservar</button>
+                <button class="btn" type="submit">Reservar</button>
             </form>
 
             <p>O pedido fica pendente de aprovação pelo gestor.</p>
@@ -164,7 +163,7 @@
             bloco.className = 'agenda-bloco agenda-bloco--selecao';
             bloco.style.setProperty('--inicio', de - ABERTURA);
             bloco.style.setProperty('--duracao', ate - de);
-            bloco.textContent = `A sua seleção · ${inicio.value}–${fim.value}`;
+            bloco.textContent = `A tua seleção · ${inicio.value}–${fim.value}`;
             coluna.append(bloco);
         }
 

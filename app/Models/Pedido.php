@@ -54,8 +54,20 @@ class Pedido extends Model
      */
     public function podeSerModificada(): bool
     {
-        return in_array($this->estado, EstadoReserva::ativos(), true)
-            && $this->inicio->gte(now()->addMinutes(self::MINUTOS_ANTECEDENCIA));
+        return $this->motivoParaNaoModificar() === null;
+    }
+
+    /**
+     * Porque é que a reserva já não pode ser alterada ou cancelada (null se ainda pode).
+     */
+    public function motivoParaNaoModificar(): ?string
+    {
+        return match (true) {
+            ! in_array($this->estado, EstadoReserva::ativos(), true) => $this->estado->label(),
+            $this->inicio->isPast() => 'Já passou',
+            $this->inicio->lt(now()->addMinutes(self::MINUTOS_ANTECEDENCIA)) => 'Começa em menos de '.self::MINUTOS_ANTECEDENCIA.' minutos',
+            default => null,
+        };
     }
 
     /**

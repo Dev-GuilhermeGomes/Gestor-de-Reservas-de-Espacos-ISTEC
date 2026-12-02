@@ -3,21 +3,21 @@
 @section('titulo', 'As minhas reservas')
 
 @section('conteudo')
-    <x-alertas />
+    <x-cabecalho-pagina etiqueta="AS MINHAS RESERVAS" titulo="Acompanha os teus pedidos." texto="Vê o estado de cada reserva, altera-a ou cancela-a.">
+        <a class="botao botao-principal" href="{{ route('novaReserva') }}">Nova reserva</a>
+    </x-cabecalho-pagina>
 
     <div class="cartao reservas-cartao">
-        <div class="reservas-filtros">
-            <nav class="separadores" aria-label="Estado das reservas">
-                @foreach (['aprovadas' => 'Aprovados', 'recusadas' => 'Recusados', 'todos' => 'Todos'] as $valor => $rotulo)
-                    <a href="{{ route('reservas.index', ['filtro' => $valor]) }}"
-                       class="{{ $filtro === $valor ? 'ativo' : '' }}"
-                       aria-current="{{ $filtro === $valor ? 'page' : 'false' }}">{{ $rotulo }}</a>
-                @endforeach
-            </nav>
-        </div>
+        <nav class="separadores" aria-label="Estado das reservas">
+            @foreach (['aprovadas' => 'Aprovados', 'recusadas' => 'Recusados', 'todos' => 'Todos'] as $valor => $rotulo)
+                <a href="{{ route('reservas.index', ['filtro' => $valor]) }}"
+                   class="{{ $filtro === $valor ? 'ativo' : '' }}"
+                   aria-current="{{ $filtro === $valor ? 'page' : 'false' }}">{{ $rotulo }}</a>
+            @endforeach
+        </nav>
 
         <div class="tabela">
-            <table>
+            <table class="tabela-reservas">
                 <thead>
                     <tr>
                         <th>Espaço</th>
@@ -31,31 +31,31 @@
                 <tbody>
                     @forelse ($reservas as $reserva)
                         <tr>
-                            <td>{{ $reserva->espaco->nome }}</td>
-                            <td>{{ $reserva->inicio->format('d/m/Y') }}</td>
-                            <td>{{ $reserva->inicio->format('H:i') }}–{{ $reserva->fim->format('H:i') }}</td>
-                            <td>{{ $reserva->motivo }}</td>
-                            <td>
-                                <span class="estado-reserva estado-reserva--{{ strtolower($reserva->estado->value) }}">
-                                    {{ $reserva->estado->label() }}
-                                </span>
+                            <td data-rotulo="Espaço">{{ $reserva->espaco->nome }}</td>
+                            <td data-rotulo="Data">{{ $reserva->inicio->format('d/m/Y') }}</td>
+                            <td data-rotulo="Horário">{{ $reserva->inicio->format('H:i') }}–{{ $reserva->fim->format('H:i') }}</td>
+                            <td data-rotulo="Finalidade">{{ $reserva->motivo }}</td>
+                            <td data-rotulo="Estado">
+                                <span class="estado estado-{{ strtolower($reserva->estado->value) }}">{{ $reserva->estado->label() }}</span>
                             </td>
-                            <td>
+                            <td class="celula-acoes">
                                 @can('update', $reserva)
-                                    <div class="acoes-reserva">
-                                        <a class="btn btn-reserva" href="{{ route('alterarReserva', $reserva) }}">Alterar</a>
+                                    <div class="acoes">
+                                        <a class="botao botao-principal" href="{{ route('alterarReserva', $reserva) }}">Alterar</a>
                                         <form action="{{ route('cancelarReserva', $reserva) }}" method="POST">
                                             @csrf
                                             @method('DELETE')
-                                            <button class="btn btn-cancelar" type="submit">Cancelar</button>
+                                            <button class="botao botao-secundario" type="submit">Cancelar</button>
                                         </form>
                                     </div>
+                                @else
+                                    <span class="acao-concluida">{{ $reserva->motivoParaNaoModificar() }}</span>
                                 @endcan
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td class="vazio" colspan="6">Ainda não tem reservas para apresentar.</td>
+                            <td class="vazio" colspan="6">Ainda não tens reservas para apresentar.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -65,17 +65,17 @@
         @if ($reservas->hasPages())
             <nav class="paginacao" aria-label="Páginas de reservas">
                 @if ($reservas->onFirstPage())
-                    <span class="btn btn-cancelar desativado" aria-disabled="true">← Anterior</span>
+                    <span class="botao botao-secundario desativado" aria-disabled="true">← Anterior</span>
                 @else
-                    <a class="btn btn-cancelar" href="{{ $reservas->previousPageUrl() }}" rel="prev">← Anterior</a>
+                    <a class="botao botao-secundario" href="{{ $reservas->previousPageUrl() }}" rel="prev">← Anterior</a>
                 @endif
 
                 <span class="paginacao-info">Página {{ $reservas->currentPage() }} de {{ $reservas->lastPage() }}</span>
 
                 @if ($reservas->hasMorePages())
-                    <a class="btn btn-cancelar" href="{{ $reservas->nextPageUrl() }}" rel="next">Seguinte →</a>
+                    <a class="botao botao-secundario" href="{{ $reservas->nextPageUrl() }}" rel="next">Seguinte →</a>
                 @else
-                    <span class="btn btn-cancelar desativado" aria-disabled="true">Seguinte →</span>
+                    <span class="botao botao-secundario desativado" aria-disabled="true">Seguinte →</span>
                 @endif
             </nav>
         @endif
