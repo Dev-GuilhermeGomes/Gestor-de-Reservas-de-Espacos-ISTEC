@@ -9,7 +9,7 @@
         <h2>Dados da reserva</h2>
         <p class="alterar-reserva-descricao">Edite os dados da reserva e guarde as alterações.</p>
 
-        <form class="alterar-reserva-form" action="{{ route('reservas.update', $reserva) }}" method="POST">
+        <form class="alterar-reserva-form" action="{{ route('atualizarReserva', $reserva) }}" method="POST">
             @csrf
             @method('PUT')
 

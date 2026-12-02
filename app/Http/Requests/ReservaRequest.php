@@ -7,6 +7,7 @@ use App\Models\Reserva;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -76,14 +77,29 @@ class ReservaRequest extends FormRequest
                     return;
                 }
 
-                if ($this->estaACriar()) {
-                    $capacidade = Espaco::whereKey($this->integer('espaco_id'))->value('capacidade');
+                // ao alterar, o formulario nao tem participantes: contam os da reserva e o erro aparece na sala
+                $participantes = $this->route('reserva')?->participantes ?? $this->integer('participantes');
+                $capacidade = Espaco::whereKey($this->integer('espaco_id'))->value('capacidade');
 
-                    if ($this->integer('participantes') > $capacidade) {
-                        $validator->errors()->add('participantes', "A sala só tem capacidade para {$capacidade} pessoas.");
+                if ($participantes > $capacidade) {
+                    $validator->errors()->add(
+                        $this->estaACriar() ? 'participantes' : 'espaco_id',
+                        "A sala só tem capacidade para {$capacidade} pessoas.",
+                    );
 
-                        return;
-                    }
+                    return;
+                }
+
+                $salaIndisponivel = DB::table('indisponibilidades')
+                    ->where('espaco_id', $this->integer('espaco_id'))
+                    ->where('inicio', '<', $this->termina())
+                    ->where('fim', '>', $this->comeca())
+                    ->exists();
+
+                if ($salaIndisponivel) {
+                    $validator->errors()->add('espaco_id', 'A sala está indisponível nesse horário.');
+
+                    return;
                 }
 
                 $salaOcupada = Reserva::sobrepostas($this->integer('espaco_id'), $this->comeca(), $this->termina())

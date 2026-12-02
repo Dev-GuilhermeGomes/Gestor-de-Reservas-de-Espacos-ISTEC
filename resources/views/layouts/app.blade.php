@@ -16,8 +16,12 @@
         <div class="lateral-logo"><img src="/img/istec-logo.png" alt="ISTEC"></div>
         <nav>
             <a href="/painel" class="{{ request()->is('painel') ? 'ativo' : '' }}">Início</a>
-            <span class="breve">Reservar espaço</span>
-            <a href="/reservas" class="{{ request()->is('reservas*') ? 'ativo' : '' }}">As minhas reservas</a>
+            @if ($u->perfil !== 'GESTOR_ESPACOS')
+                <a href="{{ route('novaReserva') }}" class="{{ request()->routeIs('novaReserva') ? 'ativo' : '' }}">Reservar espaço</a>
+            @else
+                <span class="breve">Reservar espaço</span>
+            @endif
+            <a href="/reservas" class="{{ request()->routeIs('reservas.index', 'alterarReserva') ? 'ativo' : '' }}">As minhas reservas</a>
 
             @if($gere)
                 <span class="grupo">Gestor de Espaços</span>

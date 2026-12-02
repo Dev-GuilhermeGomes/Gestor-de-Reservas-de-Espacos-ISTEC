@@ -6,9 +6,11 @@ use App\EstadoReserva;
 use App\Http\Requests\ReservaRequest;
 use App\Models\Espaco;
 use App\Models\Reserva;
+use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -44,9 +46,78 @@ class UtilizadorController extends Controller
     }
 
     /**
+     * Mostra espaços e disponibilidade para pedir uma reserva.
+     */
+    public function novaReserva(Request $request): View
+    {
+        $filtros = $request->validate([
+            'data' => ['nullable', 'date'],
+            'filtro_espaco_id' => ['nullable', 'integer'],
+            'tipo' => ['nullable', 'string', 'max:20'],
+            'capacidade_minima' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $espacos = Espaco::ativos()
+            ->orderBy('nome')
+            ->get(['id', 'nome', 'tipo', 'capacidade']);
+
+        $tiposEspaco = $espacos->pluck('tipo')->filter()->unique()->sort()->values();
+        $filtroEspacoId = isset($filtros['filtro_espaco_id']) ? (int) $filtros['filtro_espaco_id'] : null;
+        $capacidadeMinima = isset($filtros['capacidade_minima']) ? (int) $filtros['capacidade_minima'] : null;
+        $tipoSelecionado = $filtros['tipo'] ?? null;
+
+        $espacosAgenda = $espacos->filter(function (Espaco $espaco) use ($filtroEspacoId, $tipoSelecionado, $capacidadeMinima): bool {
+            return ($filtroEspacoId === null || $espaco->id === $filtroEspacoId)
+                && ($tipoSelecionado === null || $espaco->tipo === $tipoSelecionado)
+                && ($capacidadeMinima === null || $espaco->capacidade >= $capacidadeMinima);
+        })->values();
+
+        $data = Carbon::parse($filtros['data'] ?? today()->toDateString())->startOfDay();
+        $inicioAgenda = $data->copy()->setTime(8, 0);
+        $fimAgenda = $data->copy()->setTime(17, 0);
+        $idsEspacosAgenda = $espacosAgenda->modelKeys();
+        $horas = range(8, 16);
+
+        $reservas = Reserva::query()
+            ->whereIn('espaco_id', $idsEspacosAgenda)
+            ->whereIn('estado', EstadoReserva::ativos())
+            ->where('inicio', '<', $fimAgenda)
+            ->where('fim', '>', $inicioAgenda)
+            ->get(['espaco_id', 'tipo_utilizacao_id', 'inicio', 'fim']);
+
+        $indisponibilidades = DB::table('indisponibilidades')
+            ->whereIn('espaco_id', $idsEspacosAgenda)
+            ->where('inicio', '<', $fimAgenda)
+            ->where('fim', '>', $inicioAgenda)
+            ->get(['espaco_id', 'inicio', 'fim', 'motivo'])
+            ->each(function (object $indisponibilidade): void {
+                $indisponibilidade->inicio = Carbon::parse($indisponibilidade->inicio);
+                $indisponibilidade->fim = Carbon::parse($indisponibilidade->fim);
+            });
+
+        $nomesTipos = DB::table('tipos_utilizacao')->orderBy('prioridade')->pluck('nome', 'id');
+        $espacoSelecionado = old('espaco_id', $request->input('espaco_id', $filtroEspacoId ?? $espacos->first()?->id));
+
+        return view('utilizadores.reservar', compact(
+            'data',
+            'espacos',
+            'espacosAgenda',
+            'espacoSelecionado',
+            'filtros',
+            'fimAgenda',
+            'horas',
+            'indisponibilidades',
+            'inicioAgenda',
+            'nomesTipos',
+            'reservas',
+            'tiposEspaco',
+        ));
+    }
+
+    /**
      * Cria um pedido de reserva (fica pendente até o gestor decidir).
      */
-    public function store(ReservaRequest $request): RedirectResponse
+    public function reservar(ReservaRequest $request): RedirectResponse
     {
         auth()->user()->reservas()->create([
             ...$request->dadosReserva(),
@@ -61,7 +132,7 @@ class UtilizadorController extends Controller
     /**
      * Mostra o formulário para alterar uma reserva.
      */
-    public function edit(Reserva $reserva): View
+    public function alterarReserva(Reserva $reserva): View
     {
         $this->garantirPermissao('update', $reserva);
 
@@ -73,7 +144,7 @@ class UtilizadorController extends Controller
     /**
      * Grava as alterações. A reserva volta a ficar pendente porque o gestor tem de aprovar o novo horário/sala.
      */
-    public function update(ReservaRequest $request, Reserva $reserva): RedirectResponse
+    public function atualizarReserva(ReservaRequest $request, Reserva $reserva): RedirectResponse
     {
         $this->garantirPermissao('update', $reserva);
 
@@ -85,7 +156,7 @@ class UtilizadorController extends Controller
     /**
      * Cancela a reserva (não apaga: muda o estado para CANCELADA).
      */
-    public function cancelar(Reserva $reserva): RedirectResponse
+    public function cancelarReserva(Reserva $reserva): RedirectResponse
     {
         $this->garantirPermissao('delete', $reserva);
 

@@ -7,8 +7,10 @@ enum EstadoReserva: string
     case Pendente = 'PENDENTE';
     case Aprovada = 'APROVADA';
     case Recusada = 'RECUSADA';
-    case ReagendamentoProposto = 'REAGENDAMENTO_PROPOSTO';
     case Cancelada = 'CANCELADA';
+
+    case ReagendamentoProposto = 'REAGENDAMENTO_PROPOSTO';
+
     case Concluida = 'CONCLUIDA';
 
     public static function ativos(): array
@@ -22,8 +24,8 @@ enum EstadoReserva: string
             self::Pendente => 'Pendente',
             self::Aprovada => 'Aprovada',
             self::Recusada => 'Recusada',
-            self::ReagendamentoProposto => 'Reagendamento proposto',
             self::Cancelada => 'Cancelada',
+            self::ReagendamentoProposto => 'Reagendamento proposto',
             self::Concluida => 'Concluída',
         };
     }

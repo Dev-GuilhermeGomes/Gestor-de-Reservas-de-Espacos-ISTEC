@@ -81,3 +81,26 @@ td{padding:12px 10px;border-bottom:1px solid var(--borda)}
 .paginacao{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0 4px}
 .paginacao-info{color:#5b6b7d}
 .paginacao .desativado{opacity:.45;cursor:default;pointer-events:none}
+
+/* Reserva de espaços */
+.reservar-filtros{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:20px}
+.reservar-filtros label,.pedido-cartao label{margin:0 0 5px;color:#596777;font-size:.75rem;font-weight:500}
+.reservar-filtros input,.reservar-filtros select,.pedido-cartao input,.pedido-cartao select{width:100%;height:38px;margin:0;padding:7px 9px;border:1px solid var(--borda);border-radius:4px;background:#fff;color:var(--texto);font:inherit;font-size:.85rem}
+.reservar-layout{display:grid;grid-template-columns:minmax(0,1fr) 260px;align-items:start;gap:18px}
+.agenda-cartao{padding:14px;overflow-x:auto}
+.agenda{--hora:45px;--topo:44px;display:flex;min-width:max-content}
+.agenda-eixo{width:50px;padding-top:var(--topo)}
+.agenda-eixo span{display:block;height:var(--hora);color:#7a838c;font-size:.7rem}
+.agenda-coluna{flex:1;min-width:180px;border-left:1px solid #e4e8ec}
+.agenda-coluna h3{height:var(--topo);margin:0;padding:0 6px;font-size:.8rem}
+.agenda-horarios{position:relative;height:calc(var(--horas) * var(--hora));background:repeating-linear-gradient(#e4e8ec 0 1px,#fff 1px var(--hora));cursor:pointer}
+.agenda-bloco{position:absolute;left:0;right:4px;top:calc(var(--inicio) * var(--hora) / 60);height:calc(var(--duracao) * var(--hora) / 60);overflow:hidden;padding:10px;font-size:.72rem;cursor:default}
+.agenda-bloco--ocupado{background:#e5e5e5}
+.agenda-bloco--indisponivel{background:repeating-linear-gradient(45deg,#efefef 0 10px,#ddd 10px 11px);color:#666}
+.agenda-bloco--selecao{background:#bdbdbd;border:1px solid #777;font-weight:600}
+.pedido-cartao{padding:14px}
+.pedido-cartao h2{margin:0;font-size:1rem}
+.pedido-cartao p{margin:6px 0 12px;color:#66717c;font-size:.75rem}
+.pedido-cartao form{display:grid;gap:6px}
+.pedido-cartao .btn{margin-top:8px;padding:10px;font-size:.85rem}
+@media(max-width:900px){.reservar-layout,.reservar-filtros{grid-template-columns:1fr}}

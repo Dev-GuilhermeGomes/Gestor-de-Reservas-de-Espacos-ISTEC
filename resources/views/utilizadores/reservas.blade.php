@@ -43,10 +43,10 @@
                             <td>
                                 @can('update', $reserva)
                                     <div class="acoes-reserva">
-                                        <a class="btn btn-reserva" href="{{ route('reservas.edit', $reserva) }}">Alterar</a>
-                                        <form action="{{ route('reservas.cancelar', $reserva) }}" method="POST">
+                                        <a class="btn btn-reserva" href="{{ route('alterarReserva', $reserva) }}">Alterar</a>
+                                        <form action="{{ route('cancelarReserva', $reserva) }}" method="POST">
                                             @csrf
-                                            @method('PATCH')
+                                            @method('DELETE')
                                             <button class="btn btn-cancelar" type="submit">Cancelar</button>
                                         </form>
                                     </div>
