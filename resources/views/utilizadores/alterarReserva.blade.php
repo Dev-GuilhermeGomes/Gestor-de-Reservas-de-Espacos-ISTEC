@@ -13,17 +13,13 @@
             @csrf
             @method('PUT')
 
-            <label for="data">Data</label>
-            <input id="data" name="data" type="date" value="{{ old('data', $reserva->inicio->format('Y-m-d')) }}">
-            <x-erro-campo campo="data" />
+            <label for="inicio">Início</label>
+            <input id="inicio" name="inicio" type="datetime-local" value="{{ old('inicio', $reserva->inicio->format('Y-m-d\TH:i')) }}">
+            <x-erro-campo campo="inicio" />
 
-            <label for="hora-inicio">Hora de início</label>
-            <input id="hora-inicio" name="hora_inicio" type="time" value="{{ old('hora_inicio', $reserva->inicio->format('H:i')) }}">
-            <x-erro-campo campo="hora_inicio" />
-
-            <label for="hora-fim">Hora de fim</label>
-            <input id="hora-fim" name="hora_fim" type="time" value="{{ old('hora_fim', $reserva->fim->format('H:i')) }}">
-            <x-erro-campo campo="hora_fim" />
+            <label for="fim">Fim</label>
+            <input id="fim" name="fim" type="datetime-local" value="{{ old('fim', $reserva->fim->format('Y-m-d\TH:i')) }}">
+            <x-erro-campo campo="fim" />
 
             <label for="espaco">Sala</label>
             <select id="espaco" name="espaco_id">
@@ -40,7 +36,7 @@
             <x-erro-campo campo="motivo" />
 
             <p class="alterar-reserva-aviso">
-                Pode alterar a reserva até {{ \App\Models\Reserva::MINUTOS_ANTECEDENCIA }} minutos antes do início.
+                Pode alterar a reserva até {{ \App\Models\Pedido::MINUTOS_ANTECEDENCIA }} minutos antes do início.
             </p>
 
             <div class="alterar-reserva-acoes">

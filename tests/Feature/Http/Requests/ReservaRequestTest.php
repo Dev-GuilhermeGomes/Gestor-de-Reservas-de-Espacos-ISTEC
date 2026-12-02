@@ -4,7 +4,7 @@ namespace Tests\Feature\Http\Requests;
 
 use App\EstadoReserva;
 use App\Models\Espaco;
-use App\Models\Reserva;
+use App\Models\Pedido;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +61,17 @@ class ReservaRequestTest extends TestCase
             ->post(route('reservar'), $this->pedido($sala, '13:00', '14:00'));
 
         $resposta->assertSessionHasErrors(['participantes' => 'A sala só tem capacidade para 9 pessoas.']);
+        $this->assertDatabaseCount('reservas', 0);
+    }
+
+    public function test_rejects_reservation_that_ends_on_another_day(): void
+    {
+        $sala = $this->criarSala(capacidade: 20);
+
+        $resposta = $this->actingAs($this->criarUtilizador())
+            ->post(route('reservar'), [...$this->pedido($sala, '13:00', '14:00'), 'fim' => '2026-12-03T10:00']);
+
+        $resposta->assertSessionHasErrors(['fim' => 'A reserva tem de acabar no mesmo dia em que começa.']);
         $this->assertDatabaseCount('reservas', 0);
     }
 
@@ -158,7 +169,7 @@ class ReservaRequestTest extends TestCase
         DB::table('indisponibilidades')->insert(['espaco_id' => $sala->id, 'inicio' => $inicio, 'fim' => $fim]);
     }
 
-    private function criarReserva(User $utilizador, Espaco $sala): Reserva
+    private function criarReserva(User $utilizador, Espaco $sala): Pedido
     {
         return $utilizador->reservas()->create([
             'espaco_id' => $sala->id,
@@ -179,9 +190,8 @@ class ReservaRequestTest extends TestCase
         DB::table('tipos_utilizacao')->insertOrIgnore(['id' => 1, 'nome' => 'Reunião']);
 
         return [
-            'data' => '2026-12-02',
-            'hora_inicio' => $inicio,
-            'hora_fim' => $fim,
+            'inicio' => "2026-12-02T{$inicio}",
+            'fim' => "2026-12-02T{$fim}",
             'espaco_id' => $sala->id,
             'tipo_utilizacao_id' => 1,
             'motivo' => 'Reunião',

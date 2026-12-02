@@ -5,7 +5,7 @@ namespace App\Http\Controllers;
 use App\EstadoReserva;
 use App\Http\Requests\ReservaRequest;
 use App\Models\Espaco;
-use App\Models\Reserva;
+use App\Models\Pedido;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\RedirectResponse;
@@ -78,7 +78,7 @@ class UtilizadorController extends Controller
         $idsEspacosAgenda = $espacosAgenda->modelKeys();
         $horas = range(8, 16);
 
-        $reservas = Reserva::query()
+        $reservas = Pedido::query()
             ->whereIn('espaco_id', $idsEspacosAgenda)
             ->whereIn('estado', EstadoReserva::ativos())
             ->where('inicio', '<', $fimAgenda)
@@ -132,7 +132,7 @@ class UtilizadorController extends Controller
     /**
      * Mostra o formulário para alterar uma reserva.
      */
-    public function alterarReserva(Reserva $reserva): View
+    public function alterarReserva(Pedido $reserva): View
     {
         $this->garantirPermissao('update', $reserva);
 
@@ -144,7 +144,7 @@ class UtilizadorController extends Controller
     /**
      * Grava as alterações. A reserva volta a ficar pendente porque o gestor tem de aprovar o novo horário/sala.
      */
-    public function atualizarReserva(ReservaRequest $request, Reserva $reserva): RedirectResponse
+    public function atualizarReserva(ReservaRequest $request, Pedido $reserva): RedirectResponse
     {
         $this->garantirPermissao('update', $reserva);
 
@@ -156,7 +156,7 @@ class UtilizadorController extends Controller
     /**
      * Cancela a reserva (não apaga: muda o estado para CANCELADA).
      */
-    public function cancelarReserva(Reserva $reserva): RedirectResponse
+    public function cancelarReserva(Pedido $reserva): RedirectResponse
     {
         $this->garantirPermissao('delete', $reserva);
 
@@ -166,12 +166,12 @@ class UtilizadorController extends Controller
     }
 
     /**
-     * Pergunta à ReservaPolicy se o utilizador pode fazer a ação.
+     * Pergunta à PedidoPolicy se o utilizador pode fazer a ação.
      * Se a reserva não for dele: 404. Se já não puder ser mexida: volta à lista com a mensagem de erro.
      *
      * @throws HttpResponseException
      */
-    private function garantirPermissao(string $acao, Reserva $reserva): void
+    private function garantirPermissao(string $acao, Pedido $reserva): void
     {
         $resposta = Gate::inspect($acao, $reserva);
 

@@ -76,15 +76,14 @@
 
                 <label for="data">Data</label>
                 <input id="data" name="data" type="date" required value="{{ old('data', $data->toDateString()) }}">
-                <x-erro-campo campo="data" />
 
                 <label for="hora_inicio">Hora de início</label>
                 <input id="hora_inicio" name="hora_inicio" type="time" required value="{{ old('hora_inicio', request('hora_inicio')) }}">
-                <x-erro-campo campo="hora_inicio" />
+                <x-erro-campo campo="inicio" />
 
                 <label for="hora_fim">Hora de fim</label>
                 <input id="hora_fim" name="hora_fim" type="time" required value="{{ old('hora_fim', request('hora_fim')) }}">
-                <x-erro-campo campo="hora_fim" />
+                <x-erro-campo campo="fim" />
 
                 <label for="espaco_id">Sala</label>
                 <select id="espaco_id" name="espaco_id" required>
@@ -140,7 +139,7 @@
         function recarregar() {
             const parametros = new URLSearchParams(new FormData(filtros));
             for (const [nome, valor] of new FormData(pedido)) {
-                if (nome !== '_token') {
+                if (!['_token', 'inicio', 'fim'].includes(nome)) {
                     parametros.set(nome, valor);
                 }
             }
@@ -185,6 +184,11 @@
             desenharSelecao();
         }
 
+        // o servidor espera inicio e fim com data e hora juntas
+        pedido.addEventListener('formdata', (evento) => {
+            evento.formData.set('inicio', `${data.value}T${inicio.value}`);
+            evento.formData.set('fim', `${data.value}T${fim.value}`);
+        });
         filtros.addEventListener('change', recarregar);
         data.addEventListener('change', () => data.value && recarregar());
         [inicio, fim, sala].forEach((campo) => campo.addEventListener('change', desenharSelecao));
