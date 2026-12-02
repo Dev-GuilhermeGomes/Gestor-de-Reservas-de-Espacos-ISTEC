@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import AppLayout from './components/AppLayout.jsx';
 import AdminLayout from './components/AdminLayout.jsx';
-import { ChallengePage, LoginPage, TwoFactorSetupPage } from './pages/AuthPages.jsx';
+import { ChallengePage, LoginPage } from './pages/AuthPages.jsx';
 import AdminPage from './pages/AdminPages.jsx';
-import { DashboardPage, ReservationPage } from './pages/DashboardPages.jsx';
+import { AdminPage as AdminUsersPage, DashboardPage, ReservationPage } from './pages/DashboardPages.jsx';
+import SecurityPage from './pages/SecurityPage.jsx';
 import {
     CreateRoomPage,
     CreateUnavailabilityPage,
@@ -22,9 +23,10 @@ import { ServerErrors } from './components/Forms.jsx';
 const pages = {
     'auth.login': LoginPage,
     'auth.two-factor-challenge': ChallengePage,
-    'auth.two-factor-setup': TwoFactorSetupPage,
     dashboard: DashboardPage,
+    admin: AdminUsersPage,
     'user.reservation': ReservationPage,
+    'user.security': SecurityPage,
     'manager.requests': ManagerRequestsPage,
     'manager.reject': RefusalPage,
     'manager.reason': RefusalReasonPage,
@@ -49,8 +51,8 @@ const pages = {
 const pageTitles = {
     'auth.login': 'Entrar',
     'auth.two-factor-challenge': 'Verificação',
-    'auth.two-factor-setup': 'Configurar autenticação',
     dashboard: 'Início',
+    admin: 'Área da Administração',
     'admin.spaces': 'Gestão de espaços',
     'admin.space-history': 'Histórico do espaço',
     'admin.equipment': 'Gestão de equipamentos reserváveis',
@@ -60,6 +62,7 @@ const pageTitles = {
     'admin.export': 'Exportação de dados',
     'admin.audit': 'Consulta de auditoria',
     'user.reservation': 'Reservar espaço',
+    'user.security': 'Segurança da conta',
     'manager.requests': 'Pedidos de reserva',
     'manager.reject': 'Recusar reserva',
     'manager.reason': 'Motivo da recusa',

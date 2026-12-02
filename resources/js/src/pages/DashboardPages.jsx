@@ -48,6 +48,8 @@ export function DashboardPage({ state }) {
     );
 }
 
+export { default as AdminPage } from './AdminUsersPage.jsx';
+
 export function ReservationPage() {
     return (
         <section className="cartao">
