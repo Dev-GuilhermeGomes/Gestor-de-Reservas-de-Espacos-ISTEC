@@ -3,10 +3,50 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class ReactPageRenderingTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::dropAllTables();
+
+        Schema::create('utilizadores', function (Blueprint $table): void {
+            $table->id();
+            $table->string('nome');
+            $table->string('email')->unique();
+            $table->string('password')->nullable();
+            $table->string('perfil');
+            $table->boolean('ativo')->default(true);
+            $table->text('two_factor_secret')->nullable();
+            $table->timestamp('two_factor_confirmed_at')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('espacos', function (Blueprint $table): void {
+            $table->id();
+            $table->string('edificio');
+            $table->string('nome');
+            $table->string('tipo');
+            $table->unsignedInteger('capacidade');
+            $table->unsignedInteger('piso')->nullable();
+            $table->text('descricao')->nullable();
+            $table->boolean('ativo')->default(true);
+            $table->timestamps();
+            $table->unique(['edificio', 'nome']);
+        });
+
+        Schema::create('espaco_gestores', function (Blueprint $table): void {
+            $table->unsignedBigInteger('espaco_id');
+            $table->unsignedBigInteger('utilizador_id');
+            $table->primary(['espaco_id', 'utilizador_id']);
+        });
+    }
+
     public function test_login_route_serves_the_react_mount_point(): void
     {
         $this->get('/login')

@@ -125,6 +125,10 @@ class GestorController extends Controller
         $this->garantirAcessoAoEspaco($espaco);
 
         if ($dados['estado'] === 'APROVADA') {
+            if (! $espaco->ativo) {
+                return back()->withErrors(['espaco_id' => 'Não é possível aprovar reservas num espaço desativado.'])->withInput();
+            }
+
             if ($pedido->participantes > $espaco->capacidade) {
                 return back()->withErrors(['espaco_id' => 'A sala escolhida não tem capacidade para esta reserva.'])->withInput();
             }

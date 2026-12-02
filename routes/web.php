@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GestorController;
 use Illuminate\Support\Facades\Route;
@@ -60,6 +61,32 @@ Route::middleware('auth')->group(function () {
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::post('/gestor/salas/{espaco}/equipamentos', [GestorController::class, 'adicionarEquipamento'])
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
-    Route::view('/admin', 'app', ['page' => ['component' => 'admin', 'props' => []]])
-        ->middleware('perfil:ADMINISTRADOR');
+    Route::prefix('admin')
+        ->name('admin.')
+        ->middleware('perfil:ADMINISTRADOR')
+        ->group(function (): void {
+            Route::get('/', [AdminController::class, 'espacos'])->name('spaces.index');
+            Route::get('/espacos', [AdminController::class, 'espacos'])->name('spaces.list');
+            Route::post('/espacos', [AdminController::class, 'guardarEspaco'])->name('spaces.store');
+            Route::put('/espacos/{espaco}', [AdminController::class, 'atualizarEspaco'])->name('spaces.update');
+            Route::post('/espacos/{espaco}/desativar', [AdminController::class, 'desativarEspaco'])->name('spaces.deactivate');
+            Route::post('/espacos/{espaco}/ativar', [AdminController::class, 'ativarEspaco'])->name('spaces.activate');
+            Route::get('/espacos/{espaco}/historico', [AdminController::class, 'historicoEspaco'])->name('spaces.history');
+
+            Route::get('/equipamentos', [AdminController::class, 'equipamentos'])->name('equipment.index');
+            Route::post('/equipamentos', [AdminController::class, 'guardarEquipamento'])->name('equipment.store');
+            Route::put('/equipamentos/{equipamento}', [AdminController::class, 'atualizarEquipamento'])->name('equipment.update');
+
+            Route::get('/utilizadores', [AdminController::class, 'utilizadores'])->name('users.index');
+            Route::post('/utilizadores', [AdminController::class, 'guardarUtilizador'])->name('users.store');
+            Route::put('/utilizadores/{utilizador}', [AdminController::class, 'atualizarUtilizador'])->name('users.update');
+
+            Route::get('/ocupacao', [AdminController::class, 'ocupacao'])->name('occupancy');
+            Route::get('/relatorios', [AdminController::class, 'relatorios'])->name('reports');
+            Route::get('/exportacao', [AdminController::class, 'exportacao'])->name('exports');
+            Route::get('/exportar/{tipo}', [AdminController::class, 'exportar'])->name('export.download');
+            Route::get('/auditoria', [AdminController::class, 'auditoria'])->name('audit');
+        });
 });
+
+Route::fallback(fn () => response()->view('errors.404', status: 404));
