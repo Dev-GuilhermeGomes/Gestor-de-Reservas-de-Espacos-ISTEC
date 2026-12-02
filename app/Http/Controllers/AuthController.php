@@ -31,47 +31,62 @@ class AuthController extends Controller
         if (Auth::attempt([...$dados, 'ativo' => true])) {
             $request->session()->regenerate();
             $user = Auth::user();
-            $request->session()->put('two_factor.pending_user_id', $user->getAuthIdentifier());
-            Auth::logout();
+            if ($user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null) {
+                $request->session()->put('two_factor.pending_user_id', $user->getAuthIdentifier());
+                Auth::logout();
 
-            if ($user->two_factor_secret === null) {
-                $request->session()->put('two_factor.setup_secret', app(Google2FA::class)->generateSecretKey());
-
-                return redirect('/two-factor/setup');
+                return redirect('/two-factor/challenge');
             }
 
-            return redirect('/two-factor/challenge');
+            $request->session()->forget(['two_factor.pending_user_id', 'two_factor.setup_secret']);
+
+            return redirect()->intended('/painel');
         }
 
         return back()->withErrors(['email' => 'E-mail ou palavra-passe incorretos.'])->onlyInput('email');
     }
 
+    public function seguranca(Request $request): View
+    {
+        $request->session()->forget('two_factor.setup_secret');
+        $user = $request->user();
+
+        return $this->reactPage('user.security', [
+            'twoFactorEnabled' => $user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null,
+        ]);
+    }
+
     public function mostrarConfiguracao(Request $request): View|RedirectResponse
     {
-        $user = $this->utilizadorPendente($request);
+        $user = $request->user();
 
-        if ($user === null) {
-            return redirect('/login');
+        if ($user->two_factor_secret !== null && $user->two_factor_confirmed_at !== null) {
+            return redirect('/utilizador/seguranca');
         }
 
         $secret = $request->session()->get('two_factor.setup_secret');
         if (! is_string($secret)) {
-            return redirect('/two-factor/challenge');
+            $secret = app(Google2FA::class)->generateSecretKey();
+            $request->session()->put('two_factor.setup_secret', $secret);
         }
 
         $uri = app(Google2FA::class)->getQRCodeUrl('Reservas ISTEC', $user->email, $secret);
         $qrCode = (new Writer(new ImageRenderer(new RendererStyle(240), new SvgImageBackEnd)))->writeString($uri);
 
-        return $this->reactPage('auth.two-factor-setup', compact('secret', 'qrCode'));
+        return $this->reactPage('user.security', [
+            'twoFactorEnabled' => false,
+            'secret' => $secret,
+            'qrCode' => $qrCode,
+        ]);
     }
 
     public function configurar(Request $request): RedirectResponse
     {
-        $user = $this->utilizadorPendente($request);
+        $user = $request->user();
         $secret = $request->session()->get('two_factor.setup_secret');
 
         if ($user === null || ! is_string($secret)) {
-            return redirect('/login');
+            return redirect('/utilizador/seguranca');
         }
 
         $dados = $request->validate(['code' => ['required', 'digits:6']]);
@@ -79,17 +94,44 @@ class AuthController extends Controller
             return back()->withErrors(['code' => 'O código de autenticação é inválido ou expirou.']);
         }
 
-        $user->update([
+        $user->forceFill([
             'two_factor_secret' => $secret,
             'two_factor_confirmed_at' => now(),
+        ])->save();
+
+        $request->session()->forget('two_factor.setup_secret');
+
+        return redirect('/utilizador/seguranca')->with('sucesso', 'Autenticação de dois fatores ativada.');
+    }
+
+    public function desativar(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if (! is_string($user->two_factor_secret) || $user->two_factor_confirmed_at === null) {
+            return redirect('/utilizador/seguranca');
+        }
+
+        $dados = $request->validate([
+            'password' => ['required', 'current_password'],
+            'code' => ['required', 'digits:6'],
         ]);
 
-        return $this->concluirAutenticacao($request, $user);
+        if (! $this->codigoValido($user->two_factor_secret, $dados['code'])) {
+            return back()->withErrors(['code' => 'O código de autenticação é inválido ou expirou.']);
+        }
+
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_confirmed_at' => null,
+        ])->save();
+
+        return redirect('/utilizador/seguranca')->with('sucesso', 'Autenticação de dois fatores desativada.');
     }
 
     public function mostrarDesafio(Request $request): View|RedirectResponse
     {
-        if ($this->utilizadorPendente($request) === null) {
+        $user = $this->utilizadorPendente($request);
+        if ($user === null || $user->two_factor_secret === null || $user->two_factor_confirmed_at === null) {
             return redirect('/login');
         }
 
@@ -100,7 +142,7 @@ class AuthController extends Controller
     {
         $user = $this->utilizadorPendente($request);
 
-        if ($user === null || ! is_string($user->two_factor_secret)) {
+        if ($user === null || ! is_string($user->two_factor_secret) || $user->two_factor_confirmed_at === null) {
             return redirect('/login');
         }
 
