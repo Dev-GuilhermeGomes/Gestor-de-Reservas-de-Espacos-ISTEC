@@ -48,15 +48,6 @@ export function DashboardPage({ state }) {
     );
 }
 
-export function AdminPage() {
-    return (
-        <section className="cartao">
-            <h2>Área da Administração</h2>
-            <p>Em construção.</p>
-        </section>
-    );
-}
-
 export function ReservationPage() {
     return (
         <section className="cartao">
