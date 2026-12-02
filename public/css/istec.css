@@ -1014,7 +1014,7 @@ td {
 .estado-reserva{display:inline-block;padding:4px 9px;border-radius:4px;background:#e8edf2;color:#344455;font-size:.8rem}
 .acoes-reserva{display:flex;gap:8px;white-space:nowrap}
 .acoes-reserva .btn{padding:7px 12px;border-radius:3px;font-size:.85rem}
-.btn-reserva{background:#565656}
+.btn-reserva{background:#565656;color:#fff}
 .btn-reserva:hover{background:#404040}
 .btn-cancelar{background:#fff;color:var(--texto);border:1px solid #8a8a8a}
 .btn-cancelar:hover{background:#f3f3f3}
