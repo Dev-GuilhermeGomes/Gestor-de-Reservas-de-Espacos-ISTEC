@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import AppLayout from './components/AppLayout.jsx';
+import AdminLayout from './components/AdminLayout.jsx';
 import { ChallengePage, LoginPage } from './pages/AuthPages.jsx';
-import { AdminPage, DashboardPage, ReservationPage } from './pages/DashboardPages.jsx';
+import AdminPage from './pages/AdminPages.jsx';
+import { AdminPage as AdminUsersPage, DashboardPage, ReservationPage } from './pages/DashboardPages.jsx';
 import SecurityPage from './pages/SecurityPage.jsx';
 import {
     CreateRoomPage,
@@ -22,7 +24,7 @@ const pages = {
     'auth.login': LoginPage,
     'auth.two-factor-challenge': ChallengePage,
     dashboard: DashboardPage,
-    admin: AdminPage,
+    admin: AdminUsersPage,
     'user.reservation': ReservationPage,
     'user.security': SecurityPage,
     'manager.requests': ManagerRequestsPage,
@@ -36,6 +38,14 @@ const pages = {
     'manager.rooms': RoomsPage,
     'manager.create-room': CreateRoomPage,
     'manager.edit-room': EditRoomPage,
+    'admin.spaces': AdminPage,
+    'admin.space-history': AdminPage,
+    'admin.equipment': AdminPage,
+    'admin.users': AdminPage,
+    'admin.occupancy': AdminPage,
+    'admin.reports': AdminPage,
+    'admin.export': AdminPage,
+    'admin.audit': AdminPage,
 };
 
 const pageTitles = {
@@ -43,6 +53,14 @@ const pageTitles = {
     'auth.two-factor-challenge': 'Verificação',
     dashboard: 'Início',
     admin: 'Área da Administração',
+    'admin.spaces': 'Gestão de espaços',
+    'admin.space-history': 'Histórico do espaço',
+    'admin.equipment': 'Gestão de equipamentos reserváveis',
+    'admin.users': 'Gestão de utilizadores e perfis',
+    'admin.occupancy': 'Ocupação global',
+    'admin.reports': 'Relatórios de utilização',
+    'admin.export': 'Exportação de dados',
+    'admin.audit': 'Consulta de auditoria',
     'user.reservation': 'Reservar espaço',
     'user.security': 'Segurança da conta',
     'manager.requests': 'Pedidos de reserva',
@@ -81,6 +99,14 @@ export default function App({ initialPage }) {
 
     if (page.component.startsWith('auth.')) {
         return <Page {...page.props} state={state} />;
+    }
+
+    if (page.component.startsWith('admin.')) {
+        return (
+            <AdminLayout user={state.auth} state={state} title={title}>
+                <Page {...page.props} section={page.component} state={state} />
+            </AdminLayout>
+        );
     }
 
     return (
