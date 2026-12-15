@@ -8,7 +8,9 @@ const roleNames = {
 };
 
 function NavigationLink({ href, children }) {
-    const active = window.location.pathname === href;
+    const active = window.location.pathname === href
+        || (href !== '/painel' && href !== '/admin' && href !== '/gestor' && window.location.pathname.startsWith(`${href}/`))
+        || (href === '/gestor' && window.location.pathname.startsWith('/gestor/pedidos/'));
 
     return <a className={active ? 'ativo' : ''} href={href}>{children}</a>;
 }
@@ -33,22 +35,26 @@ export default function AppLayout({ user, state, title, children }) {
                         <Brand inverse compact />
                     </a>
                     <nav aria-label="Navegação principal">
-                        <NavigationLink href="/utilizador/reservar">Espaços</NavigationLink>
-                        <NavigationLink href="/painel">As minhas reservas</NavigationLink>
+                        <NavigationLink href="/painel">Início</NavigationLink>
+                        <NavigationLink href="/utilizador/reservar">Reservar espaço</NavigationLink>
+                        <NavigationLink href="/utilizador/reservas">As minhas reservas</NavigationLink>
+                        <NavigationLink href="/utilizador/conta">A minha conta</NavigationLink>
                     </nav>
                     <div className="cliente-conta">
                         <span className="cliente-nome">{user?.nome}</span>
                         <form method="POST" action="/logout">
                             <CsrfField token={state.csrfToken} />
-                            <button className="cliente-sair" type="submit">Sair</button>
+                            <button className="cliente-sair" type="submit">Terminar sessão</button>
                         </form>
                     </div>
                 </header>
-                <main className="cliente-main">
-                    <h1 className="visualmente-oculto">{title}</h1>
-                    {content}
-                </main>
-                <footer className="cliente-rodape">© {new Date().getFullYear()} ISTEC · Gestor de Reservas</footer>
+                <div className="cliente-content">
+                    <header className="cliente-header">
+                        <h1>{title}</h1>
+                    </header>
+                    <main className="cliente-main">{content}</main>
+                    <footer className="cliente-rodape">© {new Date().getFullYear()} ISTEC · Gestor de Reservas</footer>
+                </div>
             </div>
         );
     }
@@ -79,10 +85,17 @@ export default function AppLayout({ user, state, title, children }) {
                         <>
                             <span className="grupo">Administração</span>
                             <NavigationLink href="/admin">Painel</NavigationLink>
-                            <span className="breve">Espaços e recursos</span>
-                            <span className="breve">Relatórios</span>
+                            <NavigationLink href="/admin/espacos">Espaços</NavigationLink>
+                            <NavigationLink href="/admin/equipamentos">Equipamentos</NavigationLink>
+                            <NavigationLink href="/admin/utilizadores">Utilizadores e perfis</NavigationLink>
+                            <NavigationLink href="/admin/relatorios">Relatórios</NavigationLink>
+                            <NavigationLink href="/admin/exportar">Exportar dados</NavigationLink>
+                            <NavigationLink href="/admin/auditoria">Auditoria</NavigationLink>
+                            <NavigationLink href="/gestor/ocupacao">Ocupação global</NavigationLink>
                         </>
                     )}
+                    <span className="grupo">Conta</span>
+                    <NavigationLink href="/utilizador/conta">Gestão da conta</NavigationLink>
                 </nav>
                 <div className="lateral-fim">
                     {user?.nome}
