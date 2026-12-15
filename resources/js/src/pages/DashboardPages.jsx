@@ -212,6 +212,7 @@ export function MyReservationsPage({ reservas = [], estadoAtual, state }) {
         </section>
     );
 }
+export { default as AdminPage } from './AdminUsersPage.jsx';
 
 export function ReservationPage({
     espacos = [],
