@@ -25,6 +25,7 @@ function AuthShell({ heading, description, children }) {
 export function LoginPage({ state }) {
     return (
         <AuthShell heading="Gestor de Reservas de Espaços" description="Salas, laboratórios, auditórios e equipamentos do ISTEC num só sítio, sem conflitos de utilização.">
+            {state.flash.success && <p className="sucesso">{state.flash.success}</p>}
             <h1>Iniciar sessão</h1>
             <form method="POST" action="/login">
                 <CsrfField token={state.csrfToken} />

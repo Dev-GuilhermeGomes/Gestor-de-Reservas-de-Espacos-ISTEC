@@ -1,7 +1,24 @@
 import { useEffect } from 'react';
 import AppLayout from './components/AppLayout.jsx';
 import { ChallengePage, LoginPage } from './pages/AuthPages.jsx';
-import { AdminPage, DashboardPage, ReservationPage } from './pages/DashboardPages.jsx';
+import {
+    DashboardPage,
+    MyReservationsPage,
+    ReservationPage,
+    UserEditReservationPage,
+} from './pages/DashboardPages.jsx';
+import {
+    AdminAuditPage,
+    AdminCreateSpacePage,
+    AdminDashboardPage,
+    AdminDeactivateSpacePage,
+    AdminEquipmentPage,
+    AdminExportPage,
+    AdminReportsPage,
+    AdminSpacesPage,
+    AdminUsersPage,
+} from './pages/AdminPages.jsx';
+import AccountPage from './pages/AccountPage.jsx';
 import SecurityPage from './pages/SecurityPage.jsx';
 import {
     CreateRoomPage,
@@ -16,14 +33,24 @@ import {
     RoomsPage,
     UnavailabilitiesPage,
 } from './pages/ManagerPages.jsx';
-import { ServerErrors } from './components/Forms.jsx';
 
 const pages = {
     'auth.login': LoginPage,
     'auth.two-factor-challenge': ChallengePage,
     dashboard: DashboardPage,
-    admin: AdminPage,
+    'admin.dashboard': AdminDashboardPage,
+    'admin.spaces': AdminSpacesPage,
+    'admin.create-space': AdminCreateSpacePage,
+    'admin.deactivate-space': AdminDeactivateSpacePage,
+    'admin.equipment': AdminEquipmentPage,
+    'admin.users': AdminUsersPage,
+    'admin.reports': AdminReportsPage,
+    'admin.export': AdminExportPage,
+    'admin.audit': AdminAuditPage,
     'user.reservation': ReservationPage,
+    'user.reservations': MyReservationsPage,
+    'user.edit-reservation': UserEditReservationPage,
+    'account.profile': AccountPage,
     'user.security': SecurityPage,
     'manager.requests': ManagerRequestsPage,
     'manager.reject': RefusalPage,
@@ -42,8 +69,19 @@ const pageTitles = {
     'auth.login': 'Entrar',
     'auth.two-factor-challenge': 'Verificação',
     dashboard: 'Início',
-    admin: 'Área da Administração',
+    'admin.dashboard': 'Área da Administração',
+    'admin.spaces': 'Gestão de espaços',
+    'admin.create-space': 'Criar espaço',
+    'admin.deactivate-space': 'Desativar espaço',
+    'admin.equipment': 'Equipamentos reserváveis',
+    'admin.users': 'Utilizadores e perfis',
+    'admin.reports': 'Relatórios de utilização',
+    'admin.export': 'Exportação de dados',
+    'admin.audit': 'Consulta de auditoria',
     'user.reservation': 'Reservar espaço',
+    'user.reservations': 'As minhas reservas',
+    'user.edit-reservation': 'Alterar reserva',
+    'account.profile': 'Gestão da conta',
     'user.security': 'Segurança da conta',
     'manager.requests': 'Pedidos de reserva',
     'manager.reject': 'Recusar reserva',
