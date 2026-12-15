@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import AppLayout from './components/AppLayout.jsx';
-import { ChallengePage, LoginPage, TwoFactorSetupPage } from './pages/AuthPages.jsx';
+import { ChallengePage, LoginPage } from './pages/AuthPages.jsx';
 import {
     DashboardPage,
     MyReservationsPage,
@@ -19,6 +19,7 @@ import {
     AdminUsersPage,
 } from './pages/AdminPages.jsx';
 import AccountPage from './pages/AccountPage.jsx';
+import SecurityPage from './pages/SecurityPage.jsx';
 import {
     CreateRoomPage,
     CreateUnavailabilityPage,
@@ -32,12 +33,10 @@ import {
     RoomsPage,
     UnavailabilitiesPage,
 } from './pages/ManagerPages.jsx';
-import { ServerErrors } from './components/Forms.jsx';
 
 const pages = {
     'auth.login': LoginPage,
     'auth.two-factor-challenge': ChallengePage,
-    'auth.two-factor-setup': TwoFactorSetupPage,
     dashboard: DashboardPage,
     'admin.dashboard': AdminDashboardPage,
     'admin.spaces': AdminSpacesPage,
@@ -52,6 +51,7 @@ const pages = {
     'user.reservations': MyReservationsPage,
     'user.edit-reservation': UserEditReservationPage,
     'account.profile': AccountPage,
+    'user.security': SecurityPage,
     'manager.requests': ManagerRequestsPage,
     'manager.reject': RefusalPage,
     'manager.reason': RefusalReasonPage,
@@ -68,7 +68,6 @@ const pages = {
 const pageTitles = {
     'auth.login': 'Entrar',
     'auth.two-factor-challenge': 'Verificação',
-    'auth.two-factor-setup': 'Configurar autenticação',
     dashboard: 'Início',
     'admin.dashboard': 'Área da Administração',
     'admin.spaces': 'Gestão de espaços',
@@ -83,6 +82,7 @@ const pageTitles = {
     'user.reservations': 'As minhas reservas',
     'user.edit-reservation': 'Alterar reserva',
     'account.profile': 'Gestão da conta',
+    'user.security': 'Segurança da conta',
     'manager.requests': 'Pedidos de reserva',
     'manager.reject': 'Recusar reserva',
     'manager.reason': 'Motivo da recusa',
