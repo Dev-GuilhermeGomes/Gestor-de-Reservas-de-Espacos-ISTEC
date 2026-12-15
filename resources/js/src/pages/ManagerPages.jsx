@@ -42,12 +42,8 @@ function ReservationDetails({ reservation }) {
                 <dd>{reservation.utilizador?.nome ?? 'Utilizador desconhecido'}</dd>
             </div>
             <div>
-                <dt>Período</dt>
-                <dd>
-                    {formatDate(reservation.inicio)} {formatTime(reservation.inicio)}
-                    {' – '}
-                    {formatDate(reservation.fim)} {formatTime(reservation.fim)}
-                </dd>
+                <dt>Data e horário</dt>
+                <dd>{formatDate(reservation.inicio)} {formatTime(reservation.inicio)} - {formatTime(reservation.fim)}</dd>
             </div>
             <div>
                 <dt>Finalidade</dt>
@@ -57,14 +53,7 @@ function ReservationDetails({ reservation }) {
     );
 }
 
-export function ManagerRequestsPage({
-    pedidos = [],
-    estadoAtual = 'PENDENTE',
-    tipoAtual = '',
-    aprovadasSemana,
-    indisponibilidades,
-    state,
-}) {
+export function ManagerRequestsPage({ pedidos = [], estadoAtual, aprovadasSemana, indisponibilidades }) {
     const [searchOpen, setSearchOpen] = useState(false);
     const [search, setSearch] = useState('');
     const filtered = pedidos.filter((pedido) => {
@@ -73,7 +62,6 @@ export function ManagerRequestsPage({
             pedido.utilizador?.nome,
             pedido.motivo,
             pedido.estado,
-            pedido.tipo_utilizacao_codigo === 'EVENTO' ? 'evento' : '',
         ].join(' ').toLocaleLowerCase();
 
         return searchable.includes(search.trim().toLocaleLowerCase());
@@ -86,12 +74,10 @@ export function ManagerRequestsPage({
                 <div className="cartao"><strong>{indisponibilidades}</strong>Indisponibilidades ativas</div>
             </div>
             <div className="cartao">
-                <div className="separadores" role="tablist" aria-label="Pedidos por estado ou tipo">
-                    <a className={!tipoAtual && estadoAtual === 'PENDENTE' ? 'ativo' : ''} href="/gestor?estado=PENDENTE">Pendentes</a>
-                    <a className={!tipoAtual && estadoAtual === 'APROVADA' ? 'ativo' : ''} href="/gestor?estado=APROVADA">Aprovadas</a>
-                    <a className={!tipoAtual && estadoAtual === 'RECUSADA' ? 'ativo' : ''} href="/gestor?estado=RECUSADA">Recusadas</a>
-                    <a className={!tipoAtual && estadoAtual === 'TODAS' ? 'ativo' : ''} href="/gestor?estado=TODAS">Todas</a>
-                    <a className={tipoAtual === 'EVENTO' ? 'ativo' : ''} href="/gestor?tipo=EVENTO">Eventos</a>
+                <div className="separadores" role="tablist" aria-label="Estado dos pedidos">
+                    <a className={estadoAtual === 'APROVADA' ? 'ativo' : ''} href="/gestor?estado=APROVADA">Aprovadas</a>
+                    <a className={estadoAtual === 'RECUSADA' ? 'ativo' : ''} href="/gestor?estado=RECUSADA">Recusadas</a>
+                    <a className={estadoAtual === 'TODAS' ? 'ativo' : ''} href="/gestor?estado=TODAS">Todas</a>
                     <button className="botao-pesquisa" type="button" aria-label="Abrir pesquisa" aria-expanded={searchOpen} onClick={() => setSearchOpen(!searchOpen)}>
                         <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 5 5" /></svg>
                     </button>
@@ -105,41 +91,19 @@ export function ManagerRequestsPage({
                 <div className="tabela">
                     <table>
                         <thead>
-                            <tr><th>Tipo</th><th>Espaço</th><th>Requerente</th><th>Período</th><th>Participantes</th><th>Finalidade</th><th>Estado</th><th>Ações</th></tr>
+                            <tr><th>Espaço</th><th>Requerente</th><th>Data e hora</th><th>Participantes</th><th>Motivo</th><th>Estado</th><th>Ações</th></tr>
                         </thead>
                         <tbody>
                             {filtered.map((pedido) => (
                                 <tr key={pedido.id}>
-                                    <td>{pedido.tipo_utilizacao_codigo === 'EVENTO' ? (
-                                        <span className="user-reservation-type">Evento institucional</span>
-                                    ) : 'Reserva'}</td>
                                     <td>{spaceName(pedido.espaco) || 'Espaço desconhecido'}</td>
                                     <td>{pedido.utilizador?.nome ?? 'Utilizador desconhecido'}</td>
-                                    <td>
-                                        {formatDate(pedido.inicio)} {formatTime(pedido.inicio)}
-                                        {' – '}
-                                        {formatDate(pedido.fim)} {formatTime(pedido.fim)}
-                                    </td>
+                                    <td>{formatDate(pedido.inicio)} {formatTime(pedido.inicio)} - {formatTime(pedido.fim)}</td>
                                     <td>{pedido.participantes}</td>
                                     <td>{pedido.motivo}</td>
                                     <td><span className={`estado estado-${pedido.estado.toLowerCase()}`}>{pedido.estado[0] + pedido.estado.slice(1).toLowerCase()}</span></td>
                                     <td>
-                                        {pedido.estado === 'PENDENTE' ? (
-                                            <div className="acoes manager-request-actions">
-                                                <a className="botao botao-secundario" href={`/gestor/pedidos/${pedido.id}/editar`}>Editar</a>
-                                                <form method="POST" action={`/gestor/pedidos/${pedido.id}`}>
-                                                    <CsrfField token={state.csrfToken} />
-                                                    <input type="hidden" name="_method" value="PUT" />
-                                                    <input type="hidden" name="espaco_id" value={pedido.espaco_id} />
-                                                    <input type="hidden" name="inicio" value={pedido.inicio} />
-                                                    <input type="hidden" name="fim" value={pedido.fim} />
-                                                    <input type="hidden" name="estado" value="APROVADA" />
-                                                    <input type="hidden" name="justificacao_decisao" value="Reserva aprovada pelo gestor." />
-                                                    <button className="botao botao-principal" type="submit">Aprovar</button>
-                                                </form>
-                                                <a className="botao botao-secundario" href={`/gestor/pedidos/${pedido.id}/recusar`}>Recusar</a>
-                                            </div>
-                                        ) : pedido.estado === 'APROVADA' ? (
+                                        {pedido.estado === 'APROVADA' ? (
                                             <a className="botao botao-secundario" href={`/gestor/pedidos/${pedido.id}/recusar`}>Recusar</a>
                                         ) : pedido.estado === 'RECUSADA' ? (
                                             <div className="acoes">
@@ -151,7 +115,7 @@ export function ManagerRequestsPage({
                                 </tr>
                             ))}
                             {filtered.length === 0 && (
-                                <tr><td colSpan="8" className="vazio">
+                                <tr><td colSpan="7" className="vazio">
                                     {search ? 'Não foram encontrados pedidos para esta pesquisa.' : 'Ainda não há pedidos.'}
                                 </td></tr>
                             )}
@@ -199,16 +163,15 @@ export function RefusalReasonPage({ pedido }) {
 export function EditReservationPage({ pedido, espacos, state }) {
     return (
         <section className="cartao detalhes-reserva">
-            <h2>{pedido.estado === 'PENDENTE' ? 'Editar pedido pendente' : 'Editar reserva recusada'}</h2>
-            <p>Podes manter o pedido pendente, aprovar ou recusar a reserva e ajustar a sala ou o período.</p>
+            <h2>Editar reserva recusada</h2>
+            <p>Podes manter a recusa, aprovar a reserva ou escolher outra sala e horário.</p>
             <form method="POST" action={`/gestor/pedidos/${pedido.id}`}>
                 <CsrfField token={state.csrfToken} />
                 <input type="hidden" name="_method" value="PUT" />
                 <label htmlFor="estado">Decisão</label>
                 <select id="estado" name="estado" defaultValue={oldValue(state, 'estado', pedido.estado)} required>
-                    <option value="PENDENTE">Manter pendente</option>
                     <option value="APROVADA">Aprovar reserva</option>
-                    <option value="RECUSADA">Recusar reserva</option>
+                    <option value="RECUSADA">Manter recusada</option>
                 </select>
                 <FieldError errors={state.errors} name="estado" />
                 <label htmlFor="espaco_id">Sala</label>
@@ -222,11 +185,11 @@ export function EditReservationPage({ pedido, espacos, state }) {
                 <label htmlFor="fim">Fim</label>
                 <input id="fim" name="fim" type="datetime-local" defaultValue={oldValue(state, 'fim', dateTimeLocal(pedido.fim))} required />
                 <FieldError errors={state.errors} name="fim" />
-                <label htmlFor="justificacao_decisao">Justificação da decisão (necessária para aprovar ou recusar)</label>
-                <textarea id="justificacao_decisao" name="justificacao_decisao" defaultValue={oldValue(state, 'justificacao_decisao', pedido.justificacao_decisao)} minLength="3" />
+                <label htmlFor="justificacao_decisao">Motivo / observação da decisão</label>
+                <textarea id="justificacao_decisao" name="justificacao_decisao" defaultValue={oldValue(state, 'justificacao_decisao', pedido.justificacao_decisao)} required minLength="3" />
                 <FieldError errors={state.errors} name="justificacao_decisao" />
                 <div className="acoes-formulario">
-                    <a className="botao botao-secundario" href={`/gestor?estado=${pedido.estado}`}>Cancelar</a>
+                    <a className="botao botao-secundario" href="/gestor?estado=RECUSADA">Cancelar</a>
                     <button className="botao botao-principal" type="submit">Guardar alteração</button>
                 </div>
             </form>
@@ -334,11 +297,11 @@ export function UnavailabilitiesPage({ indisponibilidades, estadoAtual, contagen
                                             <div className="acoes">
                                                 <a className="botao botao-principal" href={`/gestor/indisponibilidades/${item.id}/editar`}>Editar</a>
                                                 <form method="POST" action={`/gestor/indisponibilidades/${item.id}`} onSubmit={(event) => {
-                                                    if (!window.confirm('Cancelar esta indisponibilidade? O registo ficará no histórico.')) event.preventDefault();
+                                                    if (!window.confirm('Apagar esta indisponibilidade?')) event.preventDefault();
                                                 }}>
                                                     <CsrfField token={state.csrfToken} />
                                                     <input type="hidden" name="_method" value="DELETE" />
-                                                    <button className="botao botao-secundario" type="submit">Cancelar</button>
+                                                    <button className="botao botao-secundario" type="submit">Apagar</button>
                                                 </form>
                                             </div>
                                         ) : (
