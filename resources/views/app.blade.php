@@ -1,6 +1,6 @@
 @php
     $oldInput = session()->getOldInput();
-    unset($oldInput['password'], $oldInput['code'], $oldInput['_token']);
+    unset($oldInput['password'], $oldInput['password_confirmation'], $oldInput['current_password'], $oldInput['code'], $oldInput['_token']);
 
     $initialPage = [
         'page' => $page,
