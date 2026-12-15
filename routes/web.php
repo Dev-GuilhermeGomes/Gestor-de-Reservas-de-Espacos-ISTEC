@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\AccountController;
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GestorController;
+use App\Http\Controllers\UserReservationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect(auth()->check() ? '/painel' : '/login'));
@@ -18,10 +21,37 @@ Route::middleware('throttle:5,1')->group(function () {
     Route::post('/two-factor/challenge', [AuthController::class, 'verificar']);
 });
 
+Route::get('/utilizador/conta/email/verificar/{user}/{hash}', [AccountController::class, 'confirmarEmail'])
+    ->middleware(['signed', 'throttle:5,1'])
+    ->name('account.email.verify');
+
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'sair']);
+    Route::get('/utilizador/reservas', [UserReservationController::class, 'history'])
+        ->name('user.reservations.index');
+    Route::get('/utilizador/reservas/{pedido}/editar', [UserReservationController::class, 'edit'])
+        ->name('user.reservations.edit');
+    Route::put('/utilizador/reservas/{pedido}', [UserReservationController::class, 'update'])
+        ->name('user.reservations.update');
+    Route::post('/utilizador/reservas/{pedido}/cancelar', [UserReservationController::class, 'cancel'])
+        ->name('user.reservations.cancel');
+    Route::get('/utilizador/reservar', [UserReservationController::class, 'create'])
+        ->name('user.reservations.create');
+    Route::post('/utilizador/reservar', [UserReservationController::class, 'store'])
+        ->name('user.reservations.store');
+    Route::get('/utilizador/conta', [AccountController::class, 'mostrar'])->name('account.show');
+    Route::put('/utilizador/conta', [AccountController::class, 'atualizar'])
+        ->middleware('throttle:5,1')
+        ->name('account.update');
+    Route::post('/utilizador/conta/email/reenviar', [AccountController::class, 'reenviarConfirmacaoEmail'])
+        ->middleware('throttle:3,1')
+        ->name('account.email.resend');
+    Route::delete('/utilizador/conta/email', [AccountController::class, 'cancelarAlteracaoEmail'])
+        ->name('account.email.cancel');
+    Route::put('/utilizador/conta/palavra-passe', [AccountController::class, 'atualizarPalavraPasse'])
+        ->name('account.password.update')
+        ->middleware('throttle:5,1');
     Route::view('/painel', 'app', ['page' => ['component' => 'dashboard', 'props' => []]]);
-    Route::view('/utilizador/reservar', 'app', ['page' => ['component' => 'user.reservation', 'props' => []]]);
     Route::get('/gestor', [GestorController::class, 'pedidos'])
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::get('/gestor/ocupacao', [GestorController::class, 'ocupacao'])
@@ -60,6 +90,21 @@ Route::middleware('auth')->group(function () {
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::post('/gestor/salas/{espaco}/equipamentos', [GestorController::class, 'adicionarEquipamento'])
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
-    Route::view('/admin', 'app', ['page' => ['component' => 'admin', 'props' => []]])
-        ->middleware('perfil:ADMINISTRADOR');
+    Route::middleware('perfil:ADMINISTRADOR')->prefix('admin')->group(function () {
+        Route::get('/', [AdminController::class, 'index']);
+        Route::get('/espacos', [AdminController::class, 'spaces']);
+        Route::get('/espacos/criar', [AdminController::class, 'createSpace']);
+        Route::post('/espacos', [AdminController::class, 'storeSpace']);
+        Route::get('/espacos/{espaco}/desativar', [AdminController::class, 'confirmSpaceDeactivation']);
+        Route::patch('/espacos/{espaco}/desativar', [AdminController::class, 'deactivateSpace']);
+        Route::get('/equipamentos', [AdminController::class, 'equipment']);
+        Route::post('/equipamentos', [AdminController::class, 'storeEquipment']);
+        Route::patch('/equipamentos/{equipamento}', [AdminController::class, 'updateEquipment']);
+        Route::get('/utilizadores', [AdminController::class, 'users']);
+        Route::patch('/utilizadores/{utilizador}', [AdminController::class, 'updateUser']);
+        Route::get('/relatorios', [AdminController::class, 'reports']);
+        Route::get('/exportar', [AdminController::class, 'exportForm']);
+        Route::get('/exportar/csv', [AdminController::class, 'export']);
+        Route::get('/auditoria', [AdminController::class, 'audit']);
+    });
 });
