@@ -39,6 +39,7 @@ export default function AppLayout({ user, state, title, children }) {
                         <NavigationLink href="/utilizador/reservar">Reservar espaço</NavigationLink>
                         <NavigationLink href="/utilizador/reservas">As minhas reservas</NavigationLink>
                         <NavigationLink href="/utilizador/conta">A minha conta</NavigationLink>
+                        <NavigationLink href="/utilizador/seguranca">Segurança</NavigationLink>
                     </nav>
                     <div className="cliente-conta">
                         <span className="cliente-nome">{user?.nome}</span>
@@ -68,6 +69,7 @@ export default function AppLayout({ user, state, title, children }) {
                 <nav>
                     <NavigationLink href="/painel">Início</NavigationLink>
                     <NavigationLink href="/utilizador/reservar">Reservar espaço</NavigationLink>
+                    <NavigationLink href="/utilizador/seguranca">Segurança da conta</NavigationLink>
                     <span className="breve">As minhas reservas</span>
 
                     {managesSpaces && (

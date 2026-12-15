@@ -15,8 +15,6 @@ Route::middleware('guest')->group(function () {
 }); // o throttle limita o número de tentativas de login para 5 por minuto, ajudando a prevenir ataques de força bruta.
 
 Route::middleware('throttle:5,1')->group(function () {
-    Route::get('/two-factor/setup', [AuthController::class, 'mostrarConfiguracao']);
-    Route::post('/two-factor/setup', [AuthController::class, 'configurar']);
     Route::get('/two-factor/challenge', [AuthController::class, 'mostrarDesafio']);
     Route::post('/two-factor/challenge', [AuthController::class, 'verificar']);
 });
@@ -52,6 +50,10 @@ Route::middleware('auth')->group(function () {
         ->name('account.password.update')
         ->middleware('throttle:5,1');
     Route::view('/painel', 'app', ['page' => ['component' => 'dashboard', 'props' => []]]);
+    Route::get('/utilizador/seguranca', [AuthController::class, 'seguranca']);
+    Route::get('/two-factor/setup', [AuthController::class, 'mostrarConfiguracao'])->middleware('throttle:5,1');
+    Route::post('/two-factor/setup', [AuthController::class, 'configurar'])->middleware('throttle:5,1');
+    Route::post('/two-factor/disable', [AuthController::class, 'desativar'])->middleware('throttle:5,1');
     Route::get('/gestor', [GestorController::class, 'pedidos'])
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::get('/gestor/ocupacao', [GestorController::class, 'ocupacao'])
