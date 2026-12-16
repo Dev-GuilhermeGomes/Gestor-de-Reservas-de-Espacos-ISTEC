@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GestorController;
+use App\Http\Controllers\UserReservationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect(auth()->check() ? '/painel' : '/login'));
@@ -13,16 +15,45 @@ Route::middleware('guest')->group(function () {
 }); // o throttle limita o número de tentativas de login para 5 por minuto, ajudando a prevenir ataques de força bruta.
 
 Route::middleware('throttle:5,1')->group(function () {
-    Route::get('/two-factor/setup', [AuthController::class, 'mostrarConfiguracao']);
-    Route::post('/two-factor/setup', [AuthController::class, 'configurar']);
     Route::get('/two-factor/challenge', [AuthController::class, 'mostrarDesafio']);
     Route::post('/two-factor/challenge', [AuthController::class, 'verificar']);
 });
 
+Route::get('/utilizador/conta/email/verificar/{user}/{hash}', [AccountController::class, 'confirmarEmail'])
+    ->middleware(['signed', 'throttle:5,1'])
+    ->name('account.email.verify');
+
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'sair']);
+    Route::get('/utilizador/reservas', [UserReservationController::class, 'history'])
+        ->name('user.reservations.index');
+    Route::get('/utilizador/reservas/{pedido}/editar', [UserReservationController::class, 'edit'])
+        ->name('user.reservations.edit');
+    Route::put('/utilizador/reservas/{pedido}', [UserReservationController::class, 'update'])
+        ->name('user.reservations.update');
+    Route::post('/utilizador/reservas/{pedido}/cancelar', [UserReservationController::class, 'cancel'])
+        ->name('user.reservations.cancel');
+    Route::get('/utilizador/reservar', [UserReservationController::class, 'create'])
+        ->name('user.reservations.create');
+    Route::post('/utilizador/reservar', [UserReservationController::class, 'store'])
+        ->name('user.reservations.store');
+    Route::get('/utilizador/conta', [AccountController::class, 'mostrar'])->name('account.show');
+    Route::put('/utilizador/conta', [AccountController::class, 'atualizar'])
+        ->middleware('throttle:5,1')
+        ->name('account.update');
+    Route::post('/utilizador/conta/email/reenviar', [AccountController::class, 'reenviarConfirmacaoEmail'])
+        ->middleware('throttle:3,1')
+        ->name('account.email.resend');
+    Route::delete('/utilizador/conta/email', [AccountController::class, 'cancelarAlteracaoEmail'])
+        ->name('account.email.cancel');
+    Route::put('/utilizador/conta/palavra-passe', [AccountController::class, 'atualizarPalavraPasse'])
+        ->name('account.password.update')
+        ->middleware('throttle:5,1');
     Route::view('/painel', 'app', ['page' => ['component' => 'dashboard', 'props' => []]]);
-    Route::view('/utilizador/reservar', 'app', ['page' => ['component' => 'user.reservation', 'props' => []]]);
+    Route::get('/utilizador/seguranca', [AuthController::class, 'seguranca']);
+    Route::get('/two-factor/setup', [AuthController::class, 'mostrarConfiguracao'])->middleware('throttle:5,1');
+    Route::post('/two-factor/setup', [AuthController::class, 'configurar'])->middleware('throttle:5,1');
+    Route::post('/two-factor/disable', [AuthController::class, 'desativar'])->middleware('throttle:5,1');
     Route::get('/gestor', [GestorController::class, 'pedidos'])
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::get('/gestor/ocupacao', [GestorController::class, 'ocupacao'])
@@ -61,32 +92,21 @@ Route::middleware('auth')->group(function () {
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
     Route::post('/gestor/salas/{espaco}/equipamentos', [GestorController::class, 'adicionarEquipamento'])
         ->middleware('perfil:GESTOR_ESPACOS,ADMINISTRADOR');
-    Route::prefix('admin')
-        ->name('admin.')
-        ->middleware('perfil:ADMINISTRADOR')
-        ->group(function (): void {
-            Route::get('/', [AdminController::class, 'espacos'])->name('spaces.index');
-            Route::get('/espacos', [AdminController::class, 'espacos'])->name('spaces.list');
-            Route::post('/espacos', [AdminController::class, 'guardarEspaco'])->name('spaces.store');
-            Route::put('/espacos/{espaco}', [AdminController::class, 'atualizarEspaco'])->name('spaces.update');
-            Route::post('/espacos/{espaco}/desativar', [AdminController::class, 'desativarEspaco'])->name('spaces.deactivate');
-            Route::post('/espacos/{espaco}/ativar', [AdminController::class, 'ativarEspaco'])->name('spaces.activate');
-            Route::get('/espacos/{espaco}/historico', [AdminController::class, 'historicoEspaco'])->name('spaces.history');
-
-            Route::get('/equipamentos', [AdminController::class, 'equipamentos'])->name('equipment.index');
-            Route::post('/equipamentos', [AdminController::class, 'guardarEquipamento'])->name('equipment.store');
-            Route::put('/equipamentos/{equipamento}', [AdminController::class, 'atualizarEquipamento'])->name('equipment.update');
-
-            Route::get('/utilizadores', [AdminController::class, 'utilizadores'])->name('users.index');
-            Route::post('/utilizadores', [AdminController::class, 'guardarUtilizador'])->name('users.store');
-            Route::put('/utilizadores/{utilizador}', [AdminController::class, 'atualizarUtilizador'])->name('users.update');
-
-            Route::get('/ocupacao', [AdminController::class, 'ocupacao'])->name('occupancy');
-            Route::get('/relatorios', [AdminController::class, 'relatorios'])->name('reports');
-            Route::get('/exportacao', [AdminController::class, 'exportacao'])->name('exports');
-            Route::get('/exportar/{tipo}', [AdminController::class, 'exportar'])->name('export.download');
-            Route::get('/auditoria', [AdminController::class, 'auditoria'])->name('audit');
-        });
+    Route::middleware('perfil:ADMINISTRADOR')->prefix('admin')->group(function () {
+        Route::get('/', [AdminController::class, 'index']);
+        Route::get('/espacos', [AdminController::class, 'spaces']);
+        Route::get('/espacos/criar', [AdminController::class, 'createSpace']);
+        Route::post('/espacos', [AdminController::class, 'storeSpace']);
+        Route::get('/espacos/{espaco}/desativar', [AdminController::class, 'confirmSpaceDeactivation']);
+        Route::patch('/espacos/{espaco}/desativar', [AdminController::class, 'deactivateSpace']);
+        Route::get('/equipamentos', [AdminController::class, 'equipment']);
+        Route::post('/equipamentos', [AdminController::class, 'storeEquipment']);
+        Route::patch('/equipamentos/{equipamento}', [AdminController::class, 'updateEquipment']);
+        Route::get('/utilizadores', [AdminController::class, 'users']);
+        Route::patch('/utilizadores/{utilizador}', [AdminController::class, 'updateUser']);
+        Route::get('/relatorios', [AdminController::class, 'reports']);
+        Route::get('/exportar', [AdminController::class, 'exportForm']);
+        Route::get('/exportar/csv', [AdminController::class, 'export']);
+        Route::get('/auditoria', [AdminController::class, 'audit']);
+    });
 });
-
-Route::fallback(fn () => response()->view('errors.404', status: 404));

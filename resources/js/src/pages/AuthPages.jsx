@@ -25,6 +25,7 @@ function AuthShell({ heading, description, children }) {
 export function LoginPage({ state }) {
     return (
         <AuthShell heading="Gestor de Reservas de Espaços" description="Salas, laboratórios, auditórios e equipamentos do ISTEC num só sítio, sem conflitos de utilização.">
+            {state.flash.success && <p className="sucesso">{state.flash.success}</p>}
             <h1>Iniciar sessão</h1>
             <form method="POST" action="/login">
                 <CsrfField token={state.csrfToken} />
@@ -51,26 +52,6 @@ export function ChallengePage({ state }) {
                 <button className="btn" type="submit">Verificar código</button>
             </form>
             <p><a href="/login">Voltar ao início de sessão</a></p>
-        </AuthShell>
-    );
-}
-
-export function TwoFactorSetupPage({ secret, qrCode, state }) {
-    return (
-        <AuthShell heading="Autenticação protegida" description="Configura uma aplicação autenticadora para proteger o acesso à tua conta.">
-            <p>Configura uma aplicação autenticadora para proteger o acesso à tua conta.</p>
-            <h1>Configurar segundo fator</h1>
-            <p>Lê este código QR com a tua aplicação autenticadora.</p>
-            <div className="codigo-qr" aria-label="Código QR para configurar a autenticação" dangerouslySetInnerHTML={{ __html: qrCode }} />
-            <label htmlFor="secret">Chave de configuração</label>
-            <input id="secret" value={secret} readOnly />
-            <form method="POST" action="/two-factor/setup">
-                <CsrfField token={state.csrfToken} />
-                <label htmlFor="code">Código de 6 dígitos</label>
-                <input id="code" type="text" name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength="6" autoComplete="one-time-code" required autoFocus />
-                <FieldError errors={state.errors} name="code" />
-                <button className="btn" type="submit">Confirmar configuração</button>
-            </form>
         </AuthShell>
     );
 }

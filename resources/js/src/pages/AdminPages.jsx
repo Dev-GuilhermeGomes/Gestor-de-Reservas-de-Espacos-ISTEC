@@ -1,626 +1,398 @@
-import { CsrfField } from '../components/Forms.jsx';
+import { CsrfField, FieldError } from '../components/Forms.jsx';
 
-const profileNames = {
-    UTILIZADOR: 'Utilizador',
-    GESTOR_ESPACOS: 'Gestor de espaços',
-    ADMINISTRADOR: 'Administrador',
-};
+const spaceName = (space) => [space?.edificio, space?.nome].filter(Boolean).join(' - ');
+const oldValue = (state, name, fallback = '') => state.old?.[name] ?? fallback ?? '';
 
-const spaceTypes = {
-    SALA: 'Sala',
-    LABORATORIO: 'Laboratório',
-    AUDITORIO: 'Auditório',
-    ESPACO_ESTUDO: 'Espaço de estudo',
-};
+function formatDate(value) {
+    if (!value) {
+        return '—';
+    }
 
-function PageHeading({ title, description, action }) {
+    return new Intl.DateTimeFormat('pt-PT', {
+        dateStyle: 'short',
+        timeZone: 'Europe/Lisbon',
+    }).format(new Date(value));
+}
+
+function AdminPageHeading({ title, description, action }) {
     return (
-        <div className="admin-page-heading">
+        <div className="user-page-heading">
             <div>
                 <h2>{title}</h2>
-                {description && <p>{description}</p>}
+                <p>{description}</p>
             </div>
             {action}
         </div>
     );
 }
 
-function Stats({ items }) {
+export function AdminDashboardPage({ totalEspacos, espacosAtivos, utilizadoresAtivos, reservasPendentes }) {
+    const sections = [
+        ['/admin/espacos', 'Espaços', 'Cria e desativa espaços.'],
+        ['/admin/equipamentos', 'Equipamentos reserváveis', 'Define o que pode ser reservado.'],
+        ['/admin/utilizadores', 'Utilizadores e perfis', 'Gere perfis e acesso à plataforma.'],
+        ['/admin/relatorios', 'Relatórios de utilização', 'Consulta estatísticas por período.'],
+        ['/admin/exportar', 'Exportação de dados', 'Descarrega dados em CSV.'],
+        ['/admin/auditoria', 'Consulta de auditoria', 'Consulta alterações administrativas.'],
+        ['/gestor/ocupacao', 'Ocupação global', 'Consulta a ocupação de todos os espaços.'],
+    ];
+
     return (
-        <div className="admin-stats">
-            {items.map(([label, value, note]) => (
-                <article className="admin-stat" key={label}>
-                    <span>{label}</span>
-                    <strong>{value}</strong>
-                    {note && <small>{note}</small>}
-                </article>
-            ))}
+        <div className="admin-page">
+            <div className="resumo">
+                <div className="cartao"><strong>{totalEspacos}</strong>Espaços registados</div>
+                <div className="cartao"><strong>{espacosAtivos}</strong>Espaços ativos</div>
+                <div className="cartao"><strong>{utilizadoresAtivos}</strong>Utilizadores ativos</div>
+                <div className="cartao"><strong>{reservasPendentes}</strong>Pedidos pendentes</div>
+            </div>
+            <section className="cartao">
+                <AdminPageHeading title="Área da Administração" description="Acede às ferramentas de gestão do sistema." />
+                <div className="admin-section-grid">
+                    {sections.map(([href, title, description]) => (
+                        <a className="admin-section-link" href={href} key={href}>
+                            <strong>{title}</strong>
+                            <span>{description}</span>
+                        </a>
+                    ))}
+                </div>
+            </section>
         </div>
     );
 }
 
-function Status({ active, children }) {
-    return <span className={`admin-status ${active ? 'is-active' : 'is-inactive'}`}>{children}</span>;
-}
-
-function Pagination({ data }) {
-    if (!data || data.last_page < 2) {
-        return null;
-    }
-
+export function AdminSpacesPage({ espacos = [] }) {
     return (
-        <nav className="admin-pagination" aria-label="Paginação">
-            <span>Página {data.current_page} de {data.last_page}</span>
-            <div>
-                {data.prev_page_url && <a className="admin-button secondary" href={data.prev_page_url}>Anterior</a>}
-                {data.next_page_url && <a className="admin-button secondary" href={data.next_page_url}>Seguinte</a>}
-            </div>
-        </nav>
-    );
-}
-
-function Field({ label, name, defaultValue, type = 'text', required = false, ...props }) {
-    return (
-        <label className="admin-field">
-            <span>{label}</span>
-            <input name={name} type={type} defaultValue={defaultValue ?? ''} required={required} {...props} />
-        </label>
-    );
-}
-
-function SelectField({ label, name, defaultValue, children, required = false }) {
-    return (
-        <label className="admin-field">
-            <span>{label}</span>
-            <select name={name} defaultValue={defaultValue ?? ''} required={required}>{children}</select>
-        </label>
-    );
-}
-
-function TextAreaField({ label, name, defaultValue, rows = 3 }) {
-    return (
-        <label className="admin-field admin-field-wide">
-            <span>{label}</span>
-            <textarea name={name} defaultValue={defaultValue ?? ''} rows={rows} />
-        </label>
-    );
-}
-
-function MethodAndToken({ state, method }) {
-    return (
-        <>
-            <CsrfField token={state.csrfToken} />
-            {method && <input type="hidden" name="_method" value={method} />}
-        </>
-    );
-}
-
-function CsvLink({ type = 'reservas' }) {
-    return <a className="admin-button secondary" href={`/admin/exportar/${type}${window.location.search}`}>Exportar CSV</a>;
-}
-
-function EmptyRow({ columns, message }) {
-    return <tr><td className="admin-empty" colSpan={columns}>{message}</td></tr>;
-}
-
-function SpacesPage({ state, espacos, espacoEditando, responsaveis, totalEspacos, espacosAtivos, espacosDesativados, filtros = {} }) {
-    const old = state.old ?? {};
-    const editing = Boolean(espacoEditando);
-    const managerId = espacoEditando?.gestores?.[0]?.id;
-
-    return (
-        <>
-            <PageHeading
+        <section className="cartao">
+            <AdminPageHeading
                 title="Gestão de espaços"
-                description="Crie, atualize e desative espaços sem perder o histórico de utilização."
-                action={<div className="admin-actions"><CsvLink type="espacos" /><a className="admin-button primary" href="/admin/espacos?novo=1">+ Novo espaço</a></div>}
+                description="Cria espaços e consulta o seu estado e capacidade."
+                action={<a className="botao botao-principal" href="/admin/espacos/criar">Criar espaço</a>}
             />
-            <Stats items={[
-                ['Total de espaços', totalEspacos, `${espacosDesativados} desativados`],
-                ['Ativos', espacosAtivos, 'Recebem novos pedidos'],
-                ['Desativados', espacosDesativados, 'Histórico preservado'],
-            ]} />
-            <section className="admin-card">
-                <h3>Pesquisar catálogo</h3>
-                <form className="admin-filter-row" method="GET" action="/admin/espacos">
-                    <Field label="Pesquisar por nome, edifício ou responsável" name="q" defaultValue={filtros.q} placeholder="Pesquisar espaços" />
-                    <SelectField label="Estado" name="estado" defaultValue={filtros.estado ?? 'todos'}>
-                        <option value="todos">Todos os estados</option><option value="ativo">Ativo</option><option value="inativo">Desativado</option>
-                    </SelectField>
-                    <Field label="Capacidade mínima" name="capacidade" type="number" min="1" defaultValue={filtros.capacidade} />
-                    <button className="admin-button secondary" type="submit">Filtrar</button>
-                    <a className="admin-button secondary" href="/admin/espacos">Limpar</a>
+            <div className="tabela">
+                <table>
+                    <thead>
+                        <tr><th>Espaço</th><th>Tipo</th><th>Capacidade</th><th>Equipamentos</th><th>Estado</th><th>Ações</th></tr>
+                    </thead>
+                    <tbody>
+                        {espacos.map((space) => (
+                            <tr key={space.id}>
+                                <td>{spaceName(space)}</td>
+                                <td>{space.tipo}</td>
+                                <td>{space.capacidade}</td>
+                                <td>{space.equipamentos_count}</td>
+                                <td>{space.ativo ? 'Ativo' : 'Desativado'}</td>
+                                <td>
+                                    <a className="botao botao-secundario" href={`/admin/espacos/${space.id}/desativar`}>
+                                        {space.ativo ? 'Desativar' : 'Ver estado'}
+                                    </a>
+                                </td>
+                            </tr>
+                        ))}
+                        {espacos.length === 0 && <tr><td className="vazio" colSpan="6">Ainda não existem espaços.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    );
+}
+
+export function AdminCreateSpacePage({ state }) {
+    return (
+        <section className="cartao detalhes-reserva">
+            <h2>Criar espaço</h2>
+            <p>O espaço ficará ativo e disponível para pedidos depois de criado.</p>
+            <form method="POST" action="/admin/espacos">
+                <CsrfField token={state.csrfToken} />
+                <div className="form-grelha">
+                    <div>
+                        <label htmlFor="edificio">Edifício</label>
+                        <input id="edificio" name="edificio" defaultValue={oldValue(state, 'edificio', 'ISTEC')} maxLength="100" required />
+                        <FieldError errors={state.errors} name="edificio" />
+                    </div>
+                    <div>
+                        <label htmlFor="nome">Nome do espaço</label>
+                        <input id="nome" name="nome" defaultValue={oldValue(state, 'nome')} maxLength="100" required />
+                        <FieldError errors={state.errors} name="nome" />
+                    </div>
+                    <div>
+                        <label htmlFor="tipo">Tipo</label>
+                        <select id="tipo" name="tipo" defaultValue={oldValue(state, 'tipo')} required>
+                            <option value="">Seleciona um tipo</option>
+                            <option value="SALA">Sala</option>
+                            <option value="LABORATORIO">Laboratório</option>
+                            <option value="AUDITORIO">Auditório</option>
+                            <option value="ESPACO_ESTUDO">Espaço de estudo</option>
+                        </select>
+                        <FieldError errors={state.errors} name="tipo" />
+                    </div>
+                    <div>
+                        <label htmlFor="capacidade">Capacidade</label>
+                        <input id="capacidade" name="capacidade" type="number" min="1" defaultValue={oldValue(state, 'capacidade', 1)} required />
+                        <FieldError errors={state.errors} name="capacidade" />
+                    </div>
+                    <div>
+                        <label htmlFor="piso">Piso</label>
+                        <input id="piso" name="piso" type="number" defaultValue={oldValue(state, 'piso')} />
+                        <FieldError errors={state.errors} name="piso" />
+                    </div>
+                </div>
+                <label htmlFor="descricao">Descrição</label>
+                <textarea id="descricao" name="descricao" defaultValue={oldValue(state, 'descricao')} />
+                <FieldError errors={state.errors} name="descricao" />
+                <div className="acoes-formulario">
+                    <a className="botao botao-secundario" href="/admin/espacos">Cancelar</a>
+                    <button className="botao botao-principal" type="submit">Criar espaço</button>
+                </div>
+            </form>
+        </section>
+    );
+}
+
+export function AdminDeactivateSpacePage({ espaco, reservasAtivas, state }) {
+    return (
+        <section className="cartao detalhes-reserva">
+            <h2>Confirmação de desativação</h2>
+            <p>Confirma a desativação de <strong>{spaceName(espaco)}</strong>?</p>
+            {!espaco.ativo && <p className="user-event-note">Este espaço já está desativado.</p>}
+            {reservasAtivas > 0 && (
+                <p className="erro">
+                    Existem {reservasAtivas} pedidos pendentes ou reservas aprovadas futuras. A desativação impede novas reservas,
+                    mas não cancela os pedidos existentes.
+                </p>
+            )}
+            {espaco.ativo && (
+                <form method="POST" action={`/admin/espacos/${espaco.id}/desativar`}>
+                    <CsrfField token={state.csrfToken} />
+                    <input type="hidden" name="_method" value="PATCH" />
+                    <div className="acoes-formulario">
+                        <a className="botao botao-secundario" href="/admin/espacos">Cancelar</a>
+                        <button className="botao botao-principal" type="submit">Confirmar desativação</button>
+                    </div>
                 </form>
-                <div className="admin-table-wrap">
+            )}
+            {!espaco.ativo && <a className="botao botao-secundario" href="/admin/espacos">Voltar aos espaços</a>}
+        </section>
+    );
+}
+
+export function AdminEquipmentPage({ equipamentos = [], espacos = [], state }) {
+    return (
+        <div className="admin-page">
+            <section className="cartao">
+                <AdminPageHeading title="Equipamentos reserváveis" description="Adiciona equipamentos e gere a possibilidade de reserva." />
+                <form className="admin-new-equipment-form" method="POST" action="/admin/equipamentos">
+                    <CsrfField token={state.csrfToken} />
+                    <label htmlFor="novo-equipamento-espaco">Espaço
+                        <select id="novo-equipamento-espaco" name="espaco_id" required>
+                            <option value="">Seleciona um espaço</option>
+                            {espacos.map((space) => <option key={space.id} value={space.id}>{spaceName(space)}</option>)}
+                        </select>
+                    </label>
+                    <label htmlFor="novo-equipamento-nome">Nome
+                        <input id="novo-equipamento-nome" name="nome" maxLength="100" required />
+                    </label>
+                    <label htmlFor="novo-equipamento-descricao">Descrição
+                        <input id="novo-equipamento-descricao" name="descricao" />
+                    </label>
+                    <label htmlFor="novo-equipamento-reservavel">Reservável
+                        <select id="novo-equipamento-reservavel" name="reservavel" defaultValue="1">
+                            <option value="1">Sim</option>
+                            <option value="0">Não</option>
+                        </select>
+                    </label>
+                    <button className="botao botao-principal" type="submit" disabled={espacos.length === 0}>Adicionar equipamento</button>
+                </form>
+                <FieldError errors={state.errors} name="espaco_id" />
+                <FieldError errors={state.errors} name="nome" />
+                <FieldError errors={state.errors} name="reservavel" />
+            </section>
+            <section className="cartao">
+                <h2 className="titulo-cartao">Equipamentos existentes</h2>
+                <div className="tabela">
                     <table>
-                        <thead><tr><th>Espaço</th><th>Localização</th><th>Capacidade</th><th>Responsável</th><th>Estado</th><th>Ações</th></tr></thead>
+                        <thead><tr><th>Equipamento</th><th>Espaço</th><th>Configuração</th></tr></thead>
                         <tbody>
-                            {espacos.data.length === 0 && <EmptyRow columns={6} message="Não foram encontrados espaços." />}
-                            {espacos.data.map((espaco) => (
-                                <tr key={espaco.id}>
-                                    <td><strong>{espaco.nome}</strong><small>{spaceTypes[espaco.tipo] ?? espaco.tipo}</small></td>
-                                    <td>{espaco.edificio}<small>Piso {espaco.piso ?? '—'}</small></td>
-                                    <td>{espaco.capacidade}</td>
-                                    <td>{espaco.gestores?.[0]?.nome ?? 'Sem responsável'}</td>
-                                    <td><Status active={espaco.ativo}>{espaco.ativo ? 'Ativo' : 'Desativado'}</Status></td>
+                            {equipamentos.map((item) => (
+                                <tr key={item.id}>
+                                    <td>{item.nome}</td>
+                                    <td>{spaceName(item.espaco)}</td>
                                     <td>
-                                        <div className="admin-row-actions">
-                                            <a className="admin-button small secondary" href={`/admin/espacos?editar=${espaco.id}`}>Editar</a>
-                                            <a className="admin-button small secondary" href={`/admin/espacos/${espaco.id}/historico`}>Histórico</a>
-                                            {espaco.ativo ? (
-                                                <form method="POST" action={`/admin/espacos/${espaco.id}/desativar`} onSubmit={(event) => {
-                                                    if (!window.confirm('Desativar este espaço? O histórico será mantido e deixará de receber novos pedidos.')) {
-                                                        event.preventDefault();
-                                                    }
-                                                }}>
-                                                    <CsrfField token={state.csrfToken} />
-                                                    <button className="admin-button small danger" type="submit">Desativar</button>
-                                                </form>
-                                            ) : (
-                                                <form method="POST" action={`/admin/espacos/${espaco.id}/ativar`}>
-                                                    <CsrfField token={state.csrfToken} />
-                                                    <button className="admin-button small secondary" type="submit">Reativar</button>
-                                                </form>
-                                            )}
-                                        </div>
+                                        <form className="admin-inline-form" method="POST" action={`/admin/equipamentos/${item.id}`}>
+                                            <CsrfField token={state.csrfToken} />
+                                            <input type="hidden" name="_method" value="PATCH" />
+                                            <label className="visualmente-oculto" htmlFor={`equipamento-nome-${item.id}`}>Nome do equipamento</label>
+                                            <input id={`equipamento-nome-${item.id}`} name="nome" defaultValue={item.nome} maxLength="100" required />
+                                            <label className="visualmente-oculto" htmlFor={`equipamento-descricao-${item.id}`}>Descrição</label>
+                                            <input id={`equipamento-descricao-${item.id}`} name="descricao" defaultValue={item.descricao ?? ''} />
+                                            <label className="visualmente-oculto" htmlFor={`equipamento-reservavel-${item.id}`}>Reservável</label>
+                                            <select id={`equipamento-reservavel-${item.id}`} name="reservavel" defaultValue={item.reservavel ? '1' : '0'}>
+                                                <option value="1">Reservável</option>
+                                                <option value="0">Não reservável</option>
+                                            </select>
+                                            <label className="visualmente-oculto" htmlFor={`equipamento-ativo-${item.id}`}>Estado</label>
+                                            <select id={`equipamento-ativo-${item.id}`} name="ativo" defaultValue={item.ativo ? '1' : '0'}>
+                                                <option value="1">Ativo</option>
+                                                <option value="0">Inativo</option>
+                                            </select>
+                                            <button className="botao botao-secundario" type="submit">Guardar</button>
+                                        </form>
                                     </td>
                                 </tr>
                             ))}
+                            {equipamentos.length === 0 && <tr><td className="vazio" colSpan="3">Ainda não existem equipamentos.</td></tr>}
                         </tbody>
                     </table>
                 </div>
-                <Pagination data={espacos} />
             </section>
+        </div>
+    );
+}
 
-            <section className="admin-card">
-                <div className="admin-card-heading">
-                    <div><h3>{editing ? 'Editar espaço' : 'Registar espaço'}</h3><p>Campos obrigatórios: nome, localização e capacidade positiva.</p></div>
-                    <span className="admin-requirement">RF-19</span>
-                </div>
-                <form className="admin-form-grid" method="POST" action={editing ? `/admin/espacos/${espacoEditando.id}` : '/admin/espacos'}>
-                    <MethodAndToken state={state} method={editing ? 'PUT' : null} />
-                    <Field label="Nome do espaço" name="nome" required defaultValue={old.nome ?? espacoEditando?.nome} />
-                    <Field label="Edifício / localização" name="edificio" required defaultValue={old.edificio ?? espacoEditando?.edificio} />
-                    <SelectField label="Tipo de espaço" name="tipo" defaultValue={old.tipo ?? espacoEditando?.tipo ?? 'SALA'} required>
-                        {Object.entries(spaceTypes).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-                    </SelectField>
-                    <Field label="Piso" name="piso" type="number" defaultValue={old.piso ?? espacoEditando?.piso} />
-                    <Field label="Capacidade" name="capacidade" type="number" min="1" required defaultValue={old.capacidade ?? espacoEditando?.capacidade} />
-                    <SelectField label="Responsável" name="responsavel_id" defaultValue={old.responsavel_id ?? managerId ?? ''}>
-                        <option value="">Sem responsável</option>
-                        {responsaveis.map((responsavel) => <option value={responsavel.id} key={responsavel.id}>{responsavel.nome}</option>)}
-                    </SelectField>
-                    <SelectField label="Estado" name="ativo" defaultValue={String(Number(old.ativo ?? (espacoEditando?.ativo ?? true)))} required>
-                        <option value="1">Ativo</option><option value="0">Desativado</option>
-                    </SelectField>
-                    <TextAreaField label="Descrição e recursos" name="descricao" defaultValue={old.descricao ?? espacoEditando?.descricao} />
-                    <div className="admin-form-actions admin-field-wide">
-                        <a className="admin-button secondary" href="/admin/espacos">Cancelar</a>
-                        <button className="admin-button primary" type="submit">{editing ? 'Guardar alterações' : 'Guardar espaço'}</button>
-                    </div>
+export function AdminUsersPage({ utilizadores = [], estadoAtual, state }) {
+    return (
+        <section className="cartao">
+            <AdminPageHeading title="Gestão de utilizadores e perfis" description="Atribui perfis e gere o acesso dos utilizadores." />
+            <div className="separadores" role="tablist" aria-label="Filtrar utilizadores">
+                <a className={estadoAtual === 'TODOS' ? 'ativo' : ''} href="/admin/utilizadores?estado=TODOS">Todos</a>
+                <a className={estadoAtual === 'ATIVOS' ? 'ativo' : ''} href="/admin/utilizadores?estado=ATIVOS">Ativos</a>
+                <a className={estadoAtual === 'INATIVOS' ? 'ativo' : ''} href="/admin/utilizadores?estado=INATIVOS">Inativos</a>
+            </div>
+            <div className="tabela">
+                <table>
+                    <thead><tr><th>Utilizador</th><th>E-mail</th><th>Perfil</th><th>Estado</th><th>Ação</th></tr></thead>
+                    <tbody>
+                        {utilizadores.map((user) => (
+                            <tr key={user.id}>
+                                <td>{user.nome}</td>
+                                <td>{user.email}</td>
+                                <td colSpan="3">
+                                    <form className="admin-inline-form" method="POST" action={`/admin/utilizadores/${user.id}`}>
+                                        <CsrfField token={state.csrfToken} />
+                                        <input type="hidden" name="_method" value="PATCH" />
+                                        <label className="visualmente-oculto" htmlFor={`utilizador-perfil-${user.id}`}>Perfil de {user.nome}</label>
+                                        <select id={`utilizador-perfil-${user.id}`} name="perfil" defaultValue={user.perfil}>
+                                            <option value="UTILIZADOR">Utilizador</option>
+                                            <option value="GESTOR_ESPACOS">Gestor de Espaços</option>
+                                            <option value="ADMINISTRADOR">Administrador</option>
+                                        </select>
+                                        <label className="visualmente-oculto" htmlFor={`utilizador-ativo-${user.id}`}>Estado de {user.nome}</label>
+                                        <select id={`utilizador-ativo-${user.id}`} name="ativo" defaultValue={user.ativo ? '1' : '0'}>
+                                            <option value="1">Ativo</option>
+                                            <option value="0">Inativo</option>
+                                        </select>
+                                        <button className="botao botao-secundario" type="submit">Guardar</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        ))}
+                        {utilizadores.length === 0 && <tr><td className="vazio" colSpan="5">Não há utilizadores para este filtro.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    );
+}
+
+export function AdminReportsPage({ inicio, fim, totalReservas, porEstado = [], porEspaco = [] }) {
+    return (
+        <div className="admin-page">
+            <section className="cartao">
+                <AdminPageHeading title="Relatórios de utilização" description="Consulta reservas e utilização por período." />
+                <form className="admin-filter-form" method="GET" action="/admin/relatorios">
+                    <label htmlFor="relatorio-inicio">De<input id="relatorio-inicio" name="inicio" type="date" defaultValue={inicio} required /></label>
+                    <label htmlFor="relatorio-fim">Até<input id="relatorio-fim" name="fim" type="date" defaultValue={fim} min={inicio} required /></label>
+                    <button className="botao botao-principal" type="submit">Atualizar relatório</button>
                 </form>
+                <div className="resumo"><div className="cartao"><strong>{totalReservas}</strong>Reservas no período</div></div>
             </section>
-        </>
-    );
-}
-
-function SpaceHistoryPage({ espaco, reservas }) {
-    return (
-        <>
-            <PageHeading title="Histórico do espaço" description={`${espaco.nome} · ${espaco.edificio} · Piso ${espaco.piso ?? '—'}`} action={<a className="admin-button secondary" href="/admin/espacos">Voltar</a>} />
-            <Stats items={[
-                ['Estado atual', espaco.ativo ? 'Ativo' : 'Desativado', espaco.ativo ? 'Recebe pedidos' : 'Novos pedidos bloqueados'],
-                ['Capacidade', espaco.capacidade, 'Lugares'],
-                ['Reservas registadas', reservas.total, 'Histórico mantido'],
-            ]} />
-            {!espaco.ativo && <p className="admin-notice">O espaço está desativado. As reservas anteriores permanecem disponíveis para consulta.</p>}
-            <section className="admin-card">
-                <h3>Histórico de utilização</h3>
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr><th>Reserva / utilização</th><th>Data e hora</th><th>Utilizador</th><th>Participantes</th><th>Estado</th></tr></thead>
+            <section className="cartao">
+                <h2 className="titulo-cartao">Reservas por estado</h2>
+                <div className="tabela">
+                    <table><thead><tr><th>Estado</th><th>Total</th></tr></thead>
                         <tbody>
-                            {reservas.data.length === 0 && <EmptyRow columns={5} message="Ainda não existem reservas para este espaço." />}
-                            {reservas.data.map((reserva) => (
-                                <tr key={reserva.id}>
-                                    <td>Reserva #{reserva.id}<small>{reserva.motivo}</small></td>
-                                    <td>{new Date(reserva.inicio).toLocaleString('pt-PT')}<small>{new Date(reserva.fim).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</small></td>
-                                    <td>{reserva.utilizador?.nome ?? '—'}</td>
-                                    <td>{reserva.participantes}</td>
-                                    <td><Status active={reserva.estado === 'APROVADA'}>{reserva.estado}</Status></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                <Pagination data={reservas} />
-            </section>
-            <section className="admin-card admin-readonly"><strong>Dados do espaço</strong><p>{espaco.descricao || 'Sem descrição.'}</p><p>Este ecrã é de consulta. Desativar um espaço não elimina reservas nem o respetivo histórico.</p></section>
-        </>
-    );
-}
-
-function EquipmentPage({ state, equipamentos, equipamentoEditando, espacos, totalEquipamentos, equipamentosAtivos, equipamentosReservaveis, filtros = {} }) {
-    const old = state.old ?? {};
-    const editing = Boolean(equipamentoEditando);
-
-    return (
-        <>
-            <PageHeading
-                title="Gestão de equipamentos reserváveis"
-                description="Associe equipamentos a um espaço ou mantenha-os autónomos."
-                action={<div className="admin-actions"><CsvLink type="equipamentos" /><a className="admin-button primary" href="/admin/equipamentos?novo=1">+ Novo equipamento</a></div>}
-            />
-            <Stats items={[
-                ['Total de equipamentos', totalEquipamentos],
-                ['Ativos', equipamentosAtivos, 'Disponíveis para inclusão em pedidos'],
-                ['Reserváveis', equipamentosReservaveis, 'Ativos e disponíveis'],
-            ]} />
-            <section className="admin-card">
-                <h3>Pesquisar catálogo</h3>
-                <form className="admin-filter-row" method="GET" action="/admin/equipamentos">
-                    <Field label="Pesquisar equipamento ou espaço" name="q" defaultValue={filtros.q} />
-                    <SelectField label="Estado" name="estado" defaultValue={filtros.estado ?? 'todos'}>
-                        <option value="todos">Todos os estados</option><option value="ativo">Ativo</option><option value="inativo">Desativado</option>
-                    </SelectField>
-                    <SelectField label="Reservabilidade" name="reservavel" defaultValue={filtros.reservavel ?? 'todos'}>
-                        <option value="todos">Todos</option><option value="sim">Reservável</option><option value="nao">Não reservável</option>
-                    </SelectField>
-                    <button className="admin-button secondary" type="submit">Filtrar</button>
-                    <a className="admin-button secondary" href="/admin/equipamentos">Limpar</a>
-                </form>
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr><th>Equipamento</th><th>Espaço associado</th><th>Reservável</th><th>Estado</th><th>Ações</th></tr></thead>
-                        <tbody>
-                            {equipamentos.data.length === 0 && <EmptyRow columns={5} message="Não foram encontrados equipamentos." />}
-                            {equipamentos.data.map((equipamento) => (
-                                <tr key={equipamento.id}>
-                                    <td><strong>{equipamento.nome}</strong><small>{equipamento.descricao}</small></td>
-                                    <td>{equipamento.espaco ? `${equipamento.espaco.edificio} · ${equipamento.espaco.nome}` : 'Autónomo'}</td>
-                                    <td><Status active={equipamento.reservavel}>{equipamento.reservavel ? 'Sim' : 'Não'}</Status></td>
-                                    <td><Status active={equipamento.ativo}>{equipamento.ativo ? 'Ativo' : 'Desativado'}</Status></td>
-                                    <td><a className="admin-button small secondary" href={`/admin/equipamentos?editar=${equipamento.id}`}>Editar</a></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                <Pagination data={equipamentos} />
-            </section>
-            <section className="admin-card">
-                <div className="admin-card-heading">
-                    <div><h3>{editing ? 'Editar equipamento' : 'Registar equipamento'}</h3><p>Os equipamentos inativos deixam de poder ser associados a novas reservas.</p></div>
-                    <span className="admin-requirement">RF-20</span>
-                </div>
-                <form className="admin-form-grid" method="POST" action={editing ? `/admin/equipamentos/${equipamentoEditando.id}` : '/admin/equipamentos'}>
-                    <MethodAndToken state={state} method={editing ? 'PUT' : null} />
-                    <Field label="Nome do equipamento" name="nome" required defaultValue={old.nome ?? equipamentoEditando?.nome} />
-                    <SelectField label="Espaço associado" name="espaco_id" defaultValue={old.espaco_id ?? equipamentoEditando?.espaco_id ?? ''}>
-                        <option value="">Autónomo</option>
-                        {espacos.map((espaco) => <option key={espaco.id} value={espaco.id}>{espaco.edificio} · {espaco.nome}</option>)}
-                    </SelectField>
-                    <SelectField label="Reservável" name="reservavel" defaultValue={String(Number(old.reservavel ?? (equipamentoEditando?.reservavel ?? true)))} required>
-                        <option value="1">Sim</option><option value="0">Não</option>
-                    </SelectField>
-                    <SelectField label="Estado" name="ativo" defaultValue={String(Number(old.ativo ?? (equipamentoEditando?.ativo ?? true)))} required>
-                        <option value="1">Ativo</option><option value="0">Desativado</option>
-                    </SelectField>
-                    <TextAreaField label="Observações" name="descricao" defaultValue={old.descricao ?? equipamentoEditando?.descricao} />
-                    <div className="admin-form-actions admin-field-wide">
-                        <a className="admin-button secondary" href="/admin/equipamentos">Cancelar</a>
-                        <button className="admin-button primary" type="submit">{editing ? 'Guardar alterações' : 'Guardar equipamento'}</button>
-                    </div>
-                </form>
-            </section>
-        </>
-    );
-}
-
-function UsersPage({ state, utilizadores, utilizadorEditando, totalUtilizadores, administradores, gestores, filtros = {} }) {
-    const old = state.old ?? {};
-    const editing = Boolean(utilizadorEditando);
-
-    return (
-        <>
-            <PageHeading
-                title="Gestão de utilizadores e perfis"
-                description="Atribua perfis e controle o acesso à plataforma."
-                action={<div className="admin-actions"><CsvLink type="utilizadores" /><a className="admin-button primary" href="/admin/utilizadores?novo=1">+ Novo utilizador</a></div>}
-            />
-            <Stats items={[
-                ['Total de utilizadores', totalUtilizadores],
-                ['Administradores ativos', administradores, 'Acesso total à plataforma'],
-                ['Gestores ativos', gestores, 'Gestão de reservas e espaços'],
-            ]} />
-            <section className="admin-card">
-                <h3>Pesquisar utilizadores</h3>
-                <form className="admin-filter-row" method="GET" action="/admin/utilizadores">
-                    <Field label="Nome, e-mail ou perfil" name="q" defaultValue={filtros.q} />
-                    <SelectField label="Perfil" name="perfil" defaultValue={filtros.perfil ?? 'todos'}>
-                        <option value="todos">Todos os perfis</option>
-                        {Object.entries(profileNames).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-                    </SelectField>
-                    <SelectField label="Estado" name="estado" defaultValue={filtros.estado ?? 'todos'}>
-                        <option value="todos">Todos os estados</option><option value="ativo">Ativo</option><option value="inativo">Desativado</option>
-                    </SelectField>
-                    <button className="admin-button secondary" type="submit">Filtrar</button>
-                    <a className="admin-button secondary" href="/admin/utilizadores">Limpar</a>
-                </form>
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr><th>Utilizador</th><th>E-mail</th><th>Perfil</th><th>Estado</th><th>Ações</th></tr></thead>
-                        <tbody>
-                            {utilizadores.data.length === 0 && <EmptyRow columns={5} message="Não foram encontrados utilizadores." />}
-                            {utilizadores.data.map((utilizador) => (
-                                <tr key={utilizador.id}>
-                                    <td><strong>{utilizador.nome}</strong></td>
-                                    <td>{utilizador.email}</td>
-                                    <td>{profileNames[utilizador.perfil] ?? utilizador.perfil}</td>
-                                    <td><Status active={utilizador.ativo}>{utilizador.ativo ? 'Ativo' : 'Desativado'}</Status></td>
-                                    <td><a className="admin-button small secondary" href={`/admin/utilizadores?editar=${utilizador.id}`}>Editar perfil</a></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                <Pagination data={utilizadores} />
-            </section>
-            <section className="admin-card">
-                <div className="admin-card-heading">
-                    <div><h3>{editing ? 'Atribuir perfil' : 'Registar utilizador'}</h3><p>As permissões são aplicadas de acordo com o perfil selecionado.</p></div>
-                    <span className="admin-requirement">US-20</span>
-                </div>
-                {editing ? (
-                    <form className="admin-form-grid" method="POST" action={`/admin/utilizadores/${utilizadorEditando.id}`}>
-                        <MethodAndToken state={state} method="PUT" />
-                        <Field label="Utilizador" name="nome" defaultValue={utilizadorEditando.nome} readOnly />
-                        <Field label="E-mail" name="email" defaultValue={utilizadorEditando.email} readOnly />
-                        <SelectField label="Perfil" name="perfil" defaultValue={old.perfil ?? utilizadorEditando.perfil} required>
-                            {Object.entries(profileNames).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-                        </SelectField>
-                        <SelectField label="Estado" name="ativo" defaultValue={String(old.ativo ?? (utilizadorEditando.ativo ? 1 : 0))} required>
-                            <option value="1">Ativo</option><option value="0">Desativado</option>
-                        </SelectField>
-                        <p className="admin-permission-note admin-field-wide">A alteração do perfil aplica-se imediatamente. Não é possível remover ou desativar o último administrador ativo.</p>
-                        <div className="admin-form-actions admin-field-wide">
-                            <a className="admin-button secondary" href="/admin/utilizadores">Cancelar</a>
-                            <button className="admin-button primary" type="submit">Guardar perfil</button>
-                        </div>
-                    </form>
-                ) : (
-                    <form className="admin-form-grid" method="POST" action="/admin/utilizadores">
-                        <MethodAndToken state={state} />
-                        <Field label="Nome" name="nome" required defaultValue={old.nome} />
-                        <Field label="E-mail" name="email" type="email" required defaultValue={old.email} />
-                        <Field label="Palavra-passe inicial (mín. 12 caracteres)" name="password" type="password" required minLength="12" autoComplete="new-password" />
-                        <SelectField label="Perfil" name="perfil" defaultValue={old.perfil ?? 'UTILIZADOR'} required>
-                            {Object.entries(profileNames).map(([value, name]) => <option value={value} key={value}>{name}</option>)}
-                        </SelectField>
-                        <div className="admin-form-actions admin-field-wide">
-                            <a className="admin-button secondary" href="/admin/utilizadores">Cancelar</a>
-                            <button className="admin-button primary" type="submit">Criar utilizador</button>
-                        </div>
-                    </form>
-                )}
-            </section>
-            <section className="admin-card admin-readonly"><strong>Proteção do último administrador</strong><p>O sistema impede a remoção ou desativação do último administrador ativo. Crie ou promova outro administrador antes de alterar o perfil.</p></section>
-        </>
-    );
-}
-
-function OccupancyFilters({ action, filters, inicio, fim, edificios, pisos, tipos }) {
-    return (
-        <form className="admin-filter-row admin-occupancy-filters" method="GET" action={action}>
-            <Field label="Início" name="inicio" type="date" defaultValue={filters.inicio ?? inicio} />
-            <Field label="Fim" name="fim" type="date" defaultValue={filters.fim ?? fim} />
-            <SelectField label="Edifício" name="edificio" defaultValue={filters.edificio ?? ''}>
-                <option value="">Todos os edifícios</option>{edificios.map((edificio) => <option value={edificio} key={edificio}>{edificio}</option>)}
-            </SelectField>
-            <SelectField label="Piso" name="piso" defaultValue={filters.piso ?? ''}>
-                <option value="">Todos os pisos</option>{pisos.map((piso) => <option value={piso} key={piso}>{piso}</option>)}
-            </SelectField>
-            <SelectField label="Tipo de espaço" name="tipo" defaultValue={filters.tipo ?? ''}>
-                <option value="">Todos os tipos</option>{tipos.map((tipo) => <option value={tipo} key={tipo}>{spaceTypes[tipo] ?? tipo}</option>)}
-            </SelectField>
-            <button className="admin-button primary" type="submit">Aplicar filtros</button>
-            <a className="admin-button secondary" href={action}>Limpar</a>
-        </form>
-    );
-}
-
-function OccupancyPage({ inicio, fim, filtros, opcoesEdificios, opcoesPisos, opcoesTipos, grupos, totalEspacos, totalReservas, ocupacaoGlobal, horasDisponiveis }) {
-    return (
-        <>
-            <PageHeading title="Ocupação global" description="Consulte a utilização por edifício, piso e tipo de espaço." action={<CsvLink type="ocupacao" />} />
-            <Stats items={[
-                ['Ocupação global', `${ocupacaoGlobal}%`, 'Horas reservadas / horas disponíveis'],
-                ['Espaços analisados', totalEspacos, `${totalReservas} reservas aprovadas no período`],
-                ['Capacidade disponível', `${horasDisponiveis} h`, `${inicio} a ${fim}`],
-            ]} />
-            <section className="admin-card">
-                <h3>Filtros de análise</h3>
-                <OccupancyFilters action="/admin/ocupacao" filters={filtros} inicio={inicio} fim={fim} edificios={opcoesEdificios} pisos={opcoesPisos} tipos={opcoesTipos} />
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr><th>Edifício / piso / tipo</th><th>Espaços</th><th>Capacidade</th><th>Horas reservadas</th><th>Ocupação</th></tr></thead>
-                        <tbody>
-                            {grupos.length === 0 && <EmptyRow columns={5} message="Não existem espaços para os filtros selecionados." />}
-                            {grupos.map((grupo, index) => (
-                                <tr key={`${grupo.edificio}-${grupo.piso}-${grupo.tipo}-${index}`}>
-                                    <td><strong>{grupo.edificio}</strong><small>Piso {grupo.piso ?? '—'} · {spaceTypes[grupo.tipo] ?? grupo.tipo}</small></td>
-                                    <td>{grupo.espacos}</td><td>{grupo.capacidade}</td>
-                                    <td>{grupo.horasReservadas} h / {grupo.horasDisponiveis} h</td>
-                                    <td><span className="admin-occupancy-value">{grupo.ocupacao}%</span></td>
-                                </tr>
-                            ))}
+                            {porEstado.map((item) => <tr key={item.estado}><td>{item.estado}</td><td>{item.total}</td></tr>)}
+                            {porEstado.length === 0 && <tr><td className="vazio" colSpan="2">Sem reservas neste período.</td></tr>}
                         </tbody>
                     </table>
                 </div>
             </section>
-            <section className="admin-card">
-                <div className="admin-card-heading"><div><h3>Exportar ocupação</h3><p>O relatório inclui apenas espaços e o período selecionados.</p></div><span className="admin-requirement">US-21</span></div>
-                <a className="admin-button primary" href={`/admin/exportar/ocupacao${window.location.search}`}>Exportar relatório CSV (UTF-8)</a>
-            </section>
-        </>
-    );
-}
-
-function ReportsPage({ inicio, fim, filtros, opcoesEdificios, opcoesPisos, opcoesTipos, linhas, totalEspacos, totalReservas, horasReservadas, horasDisponiveis, ocupacaoGlobal, conflitos }) {
-    return (
-        <>
-            <PageHeading title="Relatórios de utilização" description="Indicadores calculados a partir das reservas aprovadas no período." action={<CsvLink type="ocupacao" />} />
-            <Stats items={[
-                ['Período selecionado', `${inicio} – ${fim}`],
-                ['Horas reservadas', `${horasReservadas} h`, `${totalReservas} reservas aprovadas`],
-                ['Taxa de ocupação', `${ocupacaoGlobal}%`, 'Horas reservadas / horas disponíveis'],
-                ['Conflitos detetados', conflitos, 'Sobreposições entre reservas aprovadas'],
-            ]} />
-            <section className="admin-card">
-                <h3>Selecionar período e âmbito</h3>
-                <OccupancyFilters action="/admin/relatorios" filters={filtros} inicio={inicio} fim={fim} edificios={opcoesEdificios} pisos={opcoesPisos} tipos={opcoesTipos} />
-            </section>
-            <section className="admin-card">
-                <div className="admin-card-heading"><div><h3>Resultado do relatório</h3><p>{totalEspacos} espaços · {horasDisponiveis} horas disponíveis no total</p></div><span className="admin-requirement">US-22</span></div>
-                <div className="admin-notice"><strong>Fórmula de ocupação</strong><br />Taxa = (horas de reservas aprovadas ÷ horas disponíveis) × 100. Os conflitos correspondem a intervalos sobrepostos no mesmo espaço.</div>
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr><th>Espaço</th><th>Localização</th><th>Capacidade</th><th>Horas disponíveis</th><th>Horas reservadas</th><th>Ocupação</th><th>Conflitos</th></tr></thead>
+            <section className="cartao">
+                <h2 className="titulo-cartao">Espaços mais utilizados</h2>
+                <div className="tabela">
+                    <table><thead><tr><th>Espaço</th><th>Total de reservas</th></tr></thead>
                         <tbody>
-                            {linhas.length === 0 && <EmptyRow columns={7} message="Não existem dados para o período selecionado." />}
-                            {linhas.map((linha) => (
-                                <tr key={linha.espaco.id}>
-                                    <td><strong>{linha.espaco.nome}</strong><small>{spaceTypes[linha.espaco.tipo] ?? linha.espaco.tipo}</small></td>
-                                    <td>{linha.espaco.edificio}<small>Piso {linha.espaco.piso ?? '—'}</small></td>
-                                    <td>{linha.espaco.capacidade}</td><td>{linha.horasDisponiveis} h</td><td>{linha.horasReservadas} h</td>
-                                    <td><span className="admin-occupancy-value">{linha.ocupacao}%</span></td><td>{linha.conflitos}</td>
-                                </tr>
-                            ))}
+                            {porEspaco.map((item) => <tr key={`${item.edificio}-${item.nome}`}><td>{item.edificio} - {item.nome}</td><td>{item.total}</td></tr>)}
+                            {porEspaco.length === 0 && <tr><td className="vazio" colSpan="2">Sem reservas neste período.</td></tr>}
                         </tbody>
                     </table>
                 </div>
             </section>
-        </>
+        </div>
     );
 }
 
-function ExportPage({ tipo, tipos, cabecalhos, linhas, filtros }) {
+export function AdminExportPage({ state }) {
     return (
-        <>
-            <PageHeading title="Exportação de dados" description="Configure e pré-visualize os dados antes de exportar um ficheiro CSV UTF-8." />
-            <Stats items={[
-                ['Tipo de dados', tipo],
-                ['Período', `${filtros.inicio ?? 'Todas as datas'} – ${filtros.fim ?? 'Hoje'}`],
-                ['Âmbito', filtros.espaco_id ? `Espaço #${filtros.espaco_id}` : 'Todos os espaços'],
-                ['Codificação', 'UTF-8', 'Compatível com caracteres portugueses'],
-            ]} />
-            <section className="admin-card">
-                <h3>Configurar exportação</h3>
-                <form className="admin-form-grid" method="GET" action="/admin/exportacao">
-                    <SelectField label="Tipo de dados" name="tipo" defaultValue={tipo}>
-                        {tipos.map((value) => <option value={value} key={value}>{value[0].toUpperCase()+value.slice(1)}</option>)}
-                    </SelectField>
-                    <Field label="Data inicial (reservas/auditoria)" name="inicio" type="date" defaultValue={filtros.inicio} />
-                    <Field label="Data final (reservas/auditoria)" name="fim" type="date" defaultValue={filtros.fim} />
-                    <Field label="ID do espaço (opcional)" name="espaco_id" type="number" min="1" defaultValue={filtros.espaco_id} />
-                    <SelectField label="Estado da reserva" name="estado" defaultValue={filtros.estado ?? ''}>
-                        <option value="">Todos os estados</option><option value="PENDENTE">Pendente</option><option value="APROVADA">Aprovada</option><option value="RECUSADA">Recusada</option><option value="CANCELADA">Cancelada</option><option value="CONCLUIDA">Concluída</option>
-                    </SelectField>
-                    <div className="admin-form-actions admin-field-wide">
-                        <button className="admin-button primary" type="submit">Pré-visualizar</button>
-                        <a className="admin-button secondary" href={`/admin/exportar/${tipo}${window.location.search}`}>Exportar CSV UTF-8</a>
-                    </div>
-                </form>
-            </section>
-            <section className="admin-card">
-                <div className="admin-card-heading"><div><h3>Pré-visualização do ficheiro CSV</h3><p>São apresentadas até cinco linhas de exemplo.</p></div><span className="admin-requirement">UTF-8</span></div>
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr>{cabecalhos.map((header) => <th key={header}>{header}</th>)}</tr></thead>
-                        <tbody>
-                            {linhas.length === 0 && <EmptyRow columns={cabecalhos.length} message="Não existem linhas para os filtros selecionados." />}
-                            {linhas.map((linha, index) => <tr key={index}>{linha.map((value, cell) => <td key={cell}>{value ?? '—'}</td>)}</tr>)}
-                        </tbody>
-                    </table>
+        <section className="cartao detalhes-reserva">
+            <h2>Exportação de dados</h2>
+            <p>Descarrega os dados selecionados num ficheiro CSV compatível com folhas de cálculo.</p>
+            <form method="GET" action="/admin/exportar/csv">
+                <label htmlFor="export-tipo">Dados a exportar</label>
+                <select id="export-tipo" name="tipo" defaultValue="reservas" required>
+                    <option value="reservas">Reservas</option>
+                    <option value="espacos">Espaços</option>
+                    <option value="equipamentos">Equipamentos</option>
+                    <option value="utilizadores">Utilizadores</option>
+                </select>
+                <p className="admin-help">O intervalo de datas aplica-se apenas à exportação de reservas.</p>
+                <div className="form-grelha">
+                    <div><label htmlFor="export-inicio">Data inicial</label><input id="export-inicio" name="inicio" type="date" /></div>
+                    <div><label htmlFor="export-fim">Data final</label><input id="export-fim" name="fim" type="date" /></div>
                 </div>
-                <p className="admin-caption">{linhas.length} linhas de exemplo · {cabecalhos.length} colunas.</p>
-            </section>
-            <section className="admin-card admin-readonly"><strong>Exportação segura</strong><p>O ficheiro usa codificação UTF-8 e os filtros selecionados. O conteúdo é escapado para folhas de cálculo e não altera os registos do sistema.</p></section>
-        </>
+                <FieldError errors={state.errors} name="tipo" />
+                <FieldError errors={state.errors} name="fim" />
+                <div className="acoes-formulario"><button className="botao botao-principal" type="submit">Exportar CSV</button></div>
+            </form>
+        </section>
     );
 }
 
-function AuditPage({ registos, registoSelecionado, totalRegistos, registosRecentes, alteracoesEspacos, alteracoesEquipamentos, alteracoesPerfis, filtros = {} }) {
+export function AdminAuditPage({ registos }) {
+    const logs = registos?.data ?? [];
+
     return (
-        <>
-            <PageHeading title="Consulta do registo de auditoria" description="Registos de leitura apenas: as alterações não podem ser editadas ou removidas." action={<CsvLink type="auditoria" />} />
-            <Stats items={[
-                ['Registos totais', totalRegistos],
-                ['Alterações a espaços', alteracoesEspacos, 'Últimos 30 dias'],
-                ['Alterações a equipamentos', alteracoesEquipamentos, 'Últimos 30 dias'],
-                ['Alterações a perfis', alteracoesPerfis, 'Últimos 30 dias'],
-            ]} />
-            <section className="admin-card">
-                <h3>Pesquisar registo</h3>
-                <form className="admin-filter-row" method="GET" action="/admin/auditoria">
-                    <Field label="Autor ou ação" name="q" defaultValue={filtros.q} />
-                    <SelectField label="Entidade" name="entidade" defaultValue={filtros.entidade ?? ''}>
-                        <option value="">Todas as entidades</option><option value="ESPACO">Espaços</option><option value="EQUIPAMENTO">Equipamentos</option><option value="UTILIZADOR">Utilizadores</option><option value="RESERVA">Reservas</option>
-                    </SelectField>
-                    <Field label="Desde" name="inicio" type="date" defaultValue={filtros.inicio} />
-                    <Field label="Até" name="fim" type="date" defaultValue={filtros.fim} />
-                    <button className="admin-button secondary" type="submit">Pesquisar</button>
-                    <a className="admin-button secondary" href="/admin/auditoria">Limpar</a>
-                </form>
-                <div className="admin-table-wrap">
-                    <table>
-                        <thead><tr><th>Autor</th><th>Ação</th><th>Data / hora</th><th>Entidade</th><th>Detalhes</th></tr></thead>
-                        <tbody>
-                            {registos.data.length === 0 && <EmptyRow columns={5} message="Não foram encontrados registos." />}
-                            {registos.data.map((registo) => (
-                                <tr key={registo.id}>
-                                    <td>{registo.autor ?? 'Sistema'}</td><td>{registo.acao}</td>
-                                    <td>{new Date(registo.ocorrido_em).toLocaleString('pt-PT')}</td>
-                                    <td>{registo.entidade}{registo.entidade_id ? ` #${registo.entidade_id}` : ''}</td>
-                                    <td><a className="admin-button small secondary" href={`/admin/auditoria${window.location.search ? `${window.location.search}&` : '?'}registo=${registo.id}`}>Ver detalhes</a></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                <Pagination data={registos} />
-            </section>
-            {registoSelecionado && (
-                <section className="admin-card">
-                    <div className="admin-card-heading"><div><h3>Detalhes do registo</h3><p>Este registo é apenas de leitura e não pode ser editado ou removido.</p></div><span className="admin-requirement">AUD-{registoSelecionado.id}</span></div>
-                    <dl className="admin-audit-details">
-                        <div><dt>Autor</dt><dd>{registoSelecionado.autor ?? 'Sistema'}</dd></div>
-                        <div><dt>Ação</dt><dd>{registoSelecionado.acao}</dd></div>
-                        <div><dt>Data / hora</dt><dd>{new Date(registoSelecionado.ocorrido_em).toLocaleString('pt-PT')}</dd></div>
-                        <div><dt>Entidade</dt><dd>{registoSelecionado.entidade} {registoSelecionado.entidade_id && `#${registoSelecionado.entidade_id}`}</dd></div>
-                        <div className="admin-audit-context"><dt>Contexto da alteração</dt><dd><pre>{JSON.stringify(registoSelecionado.detalhes ?? {}, null, 2)}</pre></dd></div>
-                    </dl>
-                    <a className="admin-button secondary" href={`/admin/auditoria${window.location.search.replace(/([&?])registo=\d+/, '$1').replace(/[?&]$/, '')}`}>Voltar à lista</a>
-                </section>
+        <section className="cartao">
+            <AdminPageHeading title="Consulta de auditoria" description="Registos das operações administrativas mais recentes." />
+            <div className="tabela">
+                <table>
+                    <thead><tr><th>Data</th><th>Utilizador</th><th>Ação</th><th>Entidade</th><th>Identificador</th><th>Detalhes</th></tr></thead>
+                    <tbody>
+                        {logs.map((log) => (
+                            <tr key={log.id}>
+                                <td>{formatDate(log.ocorrido_em)}</td>
+                                <td>{log.utilizador_nome ?? 'Utilizador removido'}</td>
+                                <td>{log.acao}</td>
+                                <td>{log.entidade}</td>
+                                <td>{log.entidade_id ?? '—'}</td>
+                                <td>{typeof log.detalhes === 'string' ? log.detalhes : JSON.stringify(log.detalhes ?? {})}</td>
+                            </tr>
+                        ))}
+                        {logs.length === 0 && <tr><td className="vazio" colSpan="6">Ainda não existem registos de auditoria.</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+            {registos?.links && (
+                <nav className="admin-pagination" aria-label="Paginação da auditoria">
+                    {registos.links.map((link, index) => (
+                        <a
+                            key={`${link.label}-${index}`}
+                            className={link.active ? 'ativo' : ''}
+                            href={link.url ?? undefined}
+                            aria-disabled={!link.url}
+                        >{link.label.replace('&laquo;', '«').replace('&raquo;', '»')}</a>
+                    ))}
+                </nav>
             )}
-            <p className="admin-caption">{registosRecentes} registos nos últimos 30 dias. Auditoria apenas para consulta.</p>
-        </>
+        </section>
     );
-}
-
-const sections = {
-    'admin.spaces': SpacesPage,
-    'admin.space-history': SpaceHistoryPage,
-    'admin.equipment': EquipmentPage,
-    'admin.users': UsersPage,
-    'admin.occupancy': OccupancyPage,
-    'admin.reports': ReportsPage,
-    'admin.export': ExportPage,
-    'admin.audit': AuditPage,
-};
-
-export default function AdminPage({ section, ...props }) {
-    const Page = sections[section];
-
-    return Page ? <Page {...props} /> : <section className="admin-card"><h2>Página de administração não encontrada.</h2></section>;
 }

@@ -3,17 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Erro 404 · ISTEC</title>
+    <meta name="robots" content="noindex">
+    <title>Página não encontrada · Reservas ISTEC</title>
     <link rel="stylesheet" href="/css/istec.css">
 </head>
 <body>
-    <main class="erro404">
-        <a class="erro404-marca" href="/" aria-label="ISTEC — início">ISTEC</a>
-        <section class="erro404-mensagem" aria-labelledby="erro404-titulo">
-            <h1 id="erro404-titulo">Erro 404</h1>
-            <p>Página não encontrada</p>
-            <a href="/" class="erro404-voltar">Voltar</a>
-        </section>
+    <main class="erro-pagina">
+        <div class="erro-pagina-cartao">
+            <p class="erro-pagina-codigo">Erro 404</p>
+            <h1>Esta página não foi encontrada</h1>
+            <p>O endereço pode estar incorreto ou a página pode já não estar disponível.</p>
+            <a class="botao botao-principal" href="{{ route('login') }}">Voltar ao início</a>
+        </div>
     </main>
 </body>
 </html>

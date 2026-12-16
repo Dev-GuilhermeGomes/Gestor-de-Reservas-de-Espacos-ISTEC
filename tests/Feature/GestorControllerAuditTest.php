@@ -5,8 +5,8 @@ namespace Tests\Feature;
 use App\Models\Espaco;
 use App\Models\Pedido;
 use App\Models\User;
+use App\Notifications\ReservationDecision;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Notifications\Notification as NotificationInstance;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
@@ -49,6 +49,13 @@ class GestorControllerAuditTest extends TestCase
             $table->unsignedBigInteger('utilizador_id');
         });
 
+        Schema::create('tipos_utilizacao', function (Blueprint $table): void {
+            $table->id();
+            $table->string('codigo');
+            $table->string('nome');
+            $table->unsignedInteger('prioridade')->default(0);
+        });
+
         Schema::create('reservas', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('utilizador_id');
@@ -75,12 +82,14 @@ class GestorControllerAuditTest extends TestCase
             $table->timestamps();
         });
 
-        Schema::create('auditoria', function (Blueprint $table): void {
+        Schema::create('registos_auditoria', function (Blueprint $table): void {
             $table->id();
-            $table->unsignedBigInteger('reserva_id')->nullable();
             $table->unsignedBigInteger('utilizador_id')->nullable();
-            $table->string('acao')->nullable();
-            $table->timestamps();
+            $table->string('acao', 60);
+            $table->string('entidade', 60);
+            $table->unsignedBigInteger('entidade_id')->nullable();
+            $table->text('detalhes')->nullable();
+            $table->timestamp('ocorrido_em')->useCurrent();
         });
     }
 
@@ -100,24 +109,24 @@ class GestorControllerAuditTest extends TestCase
         $response->assertNotFound();
     }
 
-    public function test_refused_reservation_cannot_be_approved_again(): void
+    public function test_refused_reservation_can_be_edited_and_approved_again(): void
     {
         ['manager' => $manager, 'space' => $space, 'reservation' => $reservation] = $this->createDecisionContext('RECUSADA');
 
-        $response = $this->actingAs($manager)
+        $this->actingAs($manager)
             ->put('/gestor/pedidos/'.$reservation->id, [
                 'espaco_id' => $space->id,
                 'inicio' => now()->addDays(2)->format('Y-m-d H:i:s'),
                 'fim' => now()->addDays(2)->addHour()->format('Y-m-d H:i:s'),
                 'estado' => 'APROVADA',
                 'justificacao_decisao' => 'Revisão da decisão',
-            ]);
+            ])
+            ->assertRedirect('/gestor?estado=APROVADA');
 
         $this->assertDatabaseHas('reservas', [
             'id' => $reservation->id,
-            'estado' => 'RECUSADA',
+            'estado' => 'APROVADA',
         ]);
-        $response->assertNotFound();
     }
 
     public function test_pending_reservation_can_be_approved(): void
@@ -138,6 +147,43 @@ class GestorControllerAuditTest extends TestCase
             'estado' => 'APROVADA',
         ]);
         $response->assertRedirect('/gestor?estado=APROVADA');
+    }
+
+    public function test_manager_cannot_approve_a_reservation_that_overlaps_another_pending_request(): void
+    {
+        [
+            'manager' => $manager,
+            'requester' => $requester,
+            'space' => $space,
+            'reservation' => $reservation,
+        ] = $this->createDecisionContext('PENDENTE');
+
+        Pedido::create([
+            'utilizador_id' => $requester->id,
+            'espaco_id' => $space->id,
+            'inicio' => $reservation->inicio,
+            'fim' => $reservation->fim,
+            'participantes' => 2,
+            'motivo' => 'Outro pedido pendente',
+            'estado' => 'PENDENTE',
+        ]);
+
+        $this->actingAs($manager)
+            ->put('/gestor/pedidos/'.$reservation->id, [
+                'espaco_id' => $space->id,
+                'inicio' => $reservation->inicio->format('Y-m-d H:i:s'),
+                'fim' => $reservation->fim->format('Y-m-d H:i:s'),
+                'estado' => 'APROVADA',
+                'justificacao_decisao' => 'Reserva aprovada',
+            ])
+            ->assertSessionHasErrors([
+                'espaco_id' => 'Já existe um pedido ou uma reserva nesse período.',
+            ]);
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'PENDENTE',
+        ]);
     }
 
     public function test_approving_a_past_reservation_is_rejected(): void
@@ -168,9 +214,9 @@ class GestorControllerAuditTest extends TestCase
 
         Notification::assertSentTo(
             $requester,
-            function (NotificationInstance $notification, array $channels): bool {
-                return true;
-            },
+            ReservationDecision::class,
+            fn (ReservationDecision $notification): bool => $notification->estado === 'RECUSADA'
+                && $notification->justificacao === 'Sala indisponível',
         );
     }
 
@@ -183,7 +229,12 @@ class GestorControllerAuditTest extends TestCase
                 'justificacao_decisao' => 'Sala indisponível',
             ]);
 
-        $this->assertDatabaseCount('auditoria', 1);
+        $this->assertDatabaseHas('registos_auditoria', [
+            'utilizador_id' => $manager->id,
+            'acao' => 'recusar',
+            'entidade' => 'reserva',
+            'entidade_id' => $reservation->id,
+        ]);
     }
 
     public function test_manager_requests_route_serves_the_react_page(): void
@@ -197,10 +248,103 @@ class GestorControllerAuditTest extends TestCase
             ->assertSee('manager.requests');
     }
 
+    public function test_manager_events_tab_lists_only_events_from_managed_spaces(): void
+    {
+        ['manager' => $manager, 'requester' => $requester, 'space' => $space] = $this->createDecisionContext('PENDENTE');
+        $eventTypeId = DB::table('tipos_utilizacao')->insertGetId([
+            'codigo' => 'EVENTO',
+            'nome' => 'Evento institucional',
+            'prioridade' => 1,
+        ]);
+        $regularTypeId = DB::table('tipos_utilizacao')->insertGetId([
+            'codigo' => 'REUNIAO',
+            'nome' => 'Reunião',
+            'prioridade' => 2,
+        ]);
+
+        Pedido::create([
+            'utilizador_id' => $requester->id,
+            'espaco_id' => $space->id,
+            'tipo_utilizacao_id' => $eventTypeId,
+            'inicio' => now()->addDays(3),
+            'fim' => now()->addDays(10),
+            'participantes' => 20,
+            'motivo' => 'Evento institucional de uma semana',
+            'estado' => 'PENDENTE',
+        ]);
+        Pedido::create([
+            'utilizador_id' => $requester->id,
+            'espaco_id' => $space->id,
+            'tipo_utilizacao_id' => $regularTypeId,
+            'inicio' => now()->addDays(4),
+            'fim' => now()->addDays(4)->addHour(),
+            'participantes' => 4,
+            'motivo' => 'Reunião normal',
+            'estado' => 'PENDENTE',
+        ]);
+        $otherSpace = Espaco::create([
+            'edificio' => 'ISTEC',
+            'nome' => 'Sala não gerida',
+            'tipo' => 'SALA',
+            'capacidade' => 20,
+            'ativo' => true,
+        ]);
+        Pedido::create([
+            'utilizador_id' => $requester->id,
+            'espaco_id' => $otherSpace->id,
+            'tipo_utilizacao_id' => $eventTypeId,
+            'inicio' => now()->addDays(5),
+            'fim' => now()->addDays(12),
+            'participantes' => 10,
+            'motivo' => 'Evento de espaço não gerido',
+            'estado' => 'PENDENTE',
+        ]);
+
+        $this->actingAs($manager)
+            ->get('/gestor')
+            ->assertOk()
+            ->assertSee('manager.requests')
+            ->assertSee('Evento institucional de uma semana');
+
+        $this->actingAs($manager)
+            ->get('/gestor?tipo=EVENTO')
+            ->assertOk()
+            ->assertSee('manager.requests')
+            ->assertSee('Evento institucional de uma semana')
+            ->assertDontSee('Reunião normal')
+            ->assertDontSee('Evento de espaço não gerido');
+    }
+
+    public function test_pending_reservation_can_be_rejected(): void
+    {
+        ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
+
+        $this->actingAs($manager)
+            ->post('/gestor/pedidos/'.$reservation->id.'/recusar', [
+                'justificacao_decisao' => 'O evento não pode ocorrer nesse período.',
+            ])
+            ->assertRedirect('/gestor?estado=RECUSADA');
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'RECUSADA',
+        ]);
+    }
+
+    public function test_manager_can_open_the_editor_for_a_pending_reservation(): void
+    {
+        ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
+
+        $this->actingAs($manager)
+            ->get('/gestor/pedidos/'.$reservation->id.'/editar')
+            ->assertOk()
+            ->assertSee('manager.edit-reservation');
+    }
+
     public function test_decision_rolls_back_when_audit_persistence_fails(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext();
-        DB::unprepared("CREATE TRIGGER fail_audit_insert BEFORE INSERT ON auditoria BEGIN SELECT RAISE(ABORT, 'audit failure'); END");
+        DB::unprepared("CREATE TRIGGER fail_audit_insert BEFORE INSERT ON registos_auditoria BEGIN SELECT RAISE(ABORT, 'audit failure'); END");
 
         $this->actingAs($manager)
             ->post('/gestor/pedidos/'.$reservation->id.'/recusar', [
@@ -228,7 +372,10 @@ class GestorControllerAuditTest extends TestCase
         $this->actingAs($manager)
             ->delete('/gestor/indisponibilidades/'.$id);
 
-        $this->assertDatabaseHas('indisponibilidades', ['id' => $id]);
+        $this->assertDatabaseHas('indisponibilidades', [
+            'id' => $id,
+            'motivo' => 'Cancelada',
+        ]);
     }
 
     public function test_marking_unavailability_available_preserves_its_history(): void
@@ -251,7 +398,10 @@ class GestorControllerAuditTest extends TestCase
                 'estado' => 'DISPONIVEL',
             ]);
 
-        $this->assertDatabaseHas('indisponibilidades', ['id' => $id]);
+        $this->assertDatabaseHas('indisponibilidades', [
+            'id' => $id,
+            'motivo' => 'Disponível',
+        ]);
     }
 
     /**
