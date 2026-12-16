@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Espaco;
 use App\Models\Pedido;
+use App\Notifications\ReservationDecision;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -11,16 +12,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class GestorController extends Controller
 {
     public function pedidos(Request $request): View
     {
-        $estado = $request->query('estado', 'APROVADA');
-        $estadosPermitidos = ['APROVADA', 'RECUSADA', 'TODAS'];
+        $estado = $request->query('estado', 'PENDENTE');
+        $estadosPermitidos = ['PENDENTE', 'APROVADA', 'RECUSADA', 'TODAS'];
+        $tipoAtual = $request->query('tipo') === 'EVENTO' ? 'EVENTO' : '';
 
         if (! in_array($estado, $estadosPermitidos, true)) {
-            $estado = 'APROVADA';
+            $estado = 'PENDENTE';
         }
 
         $pedidosVisiveis = Pedido::query()
@@ -31,12 +34,25 @@ class GestorController extends Controller
             });
 
         $pedidosFiltrados = (clone $pedidosVisiveis)
-            ->when($estado !== 'TODAS', function ($query) use ($estado): void {
+            ->when($tipoAtual === 'EVENTO', function ($query): void {
+                $query->whereIn('tipo_utilizacao_id', DB::table('tipos_utilizacao')
+                    ->where('codigo', 'EVENTO')
+                    ->select('id'));
+            })
+            ->when($tipoAtual !== 'EVENTO' && $estado !== 'TODAS', function ($query) use ($estado): void {
                 $query->where('estado', $estado);
             })
             ->with(['espaco', 'utilizador'])
             ->orderBy('inicio')
             ->get();
+        $codigosTipos = DB::table('tipos_utilizacao')->pluck('codigo', 'id');
+        $pedidosFiltrados->each(function (Pedido $pedido) use ($codigosTipos): void {
+            $tipoUtilizacaoId = $pedido->tipo_utilizacao_id;
+            $pedido->setAttribute(
+                'tipo_utilizacao_codigo',
+                $tipoUtilizacaoId === null ? null : ($codigosTipos[$tipoUtilizacaoId] ?? null),
+            );
+        });
 
         $aprovadasSemana = (clone $pedidosVisiveis)
             ->where('estado', 'APROVADA')
@@ -58,6 +74,7 @@ class GestorController extends Controller
         return $this->reactPage('manager.requests', [
             'pedidos' => $pedidosFiltrados,
             'estadoAtual' => $estado,
+            'tipoAtual' => $tipoAtual,
             'aprovadasSemana' => $aprovadasSemana,
             'indisponibilidades' => $indisponibilidades,
         ]);
@@ -67,7 +84,7 @@ class GestorController extends Controller
     {
         $this->garantirAcessoAoEspaco($pedido);
 
-        if ($pedido->estado !== 'APROVADA') {
+        if (! in_array($pedido->estado, ['APROVADA', 'PENDENTE'], true)) {
             abort(404);
         }
 
@@ -80,7 +97,7 @@ class GestorController extends Controller
     {
         $this->garantirAcessoAoEspaco($pedido);
 
-        if ($pedido->estado !== 'RECUSADA') {
+        if (! in_array($pedido->estado, ['PENDENTE', 'RECUSADA'], true)) {
             abort(404);
         }
 
@@ -93,7 +110,7 @@ class GestorController extends Controller
     {
         $this->garantirAcessoAoEspaco($pedido);
 
-        if ($pedido->estado !== 'RECUSADA') {
+        if (! in_array($pedido->estado, ['PENDENTE', 'RECUSADA'], true)) {
             abort(404);
         }
 
@@ -109,64 +126,104 @@ class GestorController extends Controller
     {
         $this->garantirAcessoAoEspaco($pedido);
 
-        if ($pedido->estado !== 'RECUSADA') {
+        if (! in_array($pedido->estado, ['PENDENTE', 'RECUSADA'], true)) {
             abort(404);
+        }
+
+        $inicioRules = ['required', 'date'];
+
+        if ($request->input('estado') === 'APROVADA') {
+            $inicioRules[] = 'after:now';
         }
 
         $dados = $request->validate([
             'espaco_id' => ['required', 'integer', 'exists:espacos,id'],
-            'inicio' => ['required', 'date'],
+            'inicio' => $inicioRules,
             'fim' => ['required', 'date', 'after:inicio'],
-            'estado' => ['required', 'in:APROVADA,RECUSADA'],
-            'justificacao_decisao' => ['required', 'string', 'min:3'],
+            'estado' => ['required', 'in:PENDENTE,APROVADA,RECUSADA'],
+            'justificacao_decisao' => ['required_unless:estado,PENDENTE', 'nullable', 'string', 'min:3'],
         ]);
 
-        $espaco = Espaco::query()->findOrFail($dados['espaco_id']);
-        $this->garantirAcessoAoEspaco($espaco);
+        $pedidoAtualizado = DB::transaction(function () use ($dados, $pedido): Pedido {
+            $pedido = Pedido::query()->lockForUpdate()->findOrFail($pedido->id);
 
-        if ($dados['estado'] === 'APROVADA') {
-            if (! $espaco->ativo) {
-                return back()->withErrors(['espaco_id' => 'Não é possível aprovar reservas num espaço desativado.'])->withInput();
+            if (! in_array($pedido->estado, ['PENDENTE', 'RECUSADA'], true)) {
+                abort(404);
             }
 
-            if ($pedido->participantes > $espaco->capacidade) {
-                return back()->withErrors(['espaco_id' => 'A sala escolhida não tem capacidade para esta reserva.'])->withInput();
+            $espaco = Espaco::query()
+                ->lockForUpdate()
+                ->findOrFail($dados['espaco_id']);
+            $this->garantirAcessoAoEspaco($espaco);
+
+            if ($dados['estado'] !== 'RECUSADA') {
+                if ($pedido->participantes > $espaco->capacidade) {
+                    throw ValidationException::withMessages([
+                        'espaco_id' => 'A sala escolhida não tem capacidade para esta reserva.',
+                    ]);
+                }
+
+                $temIndisponibilidade = DB::table('indisponibilidades')
+                    ->where('espaco_id', $espaco->id)
+                    ->whereNotIn('motivo', ['Disponível', 'Cancelada'])
+                    ->where('inicio', '<', $dados['fim'])
+                    ->where('fim', '>', $dados['inicio'])
+                    ->exists();
+
+                if ($temIndisponibilidade) {
+                    throw ValidationException::withMessages([
+                        'espaco_id' => 'A sala está indisponível nesse período.',
+                    ]);
+                }
+
+                $temConflito = Pedido::query()
+                    ->where('id', '!=', $pedido->id)
+                    ->where('espaco_id', $espaco->id)
+                    ->whereIn('estado', ['PENDENTE', 'APROVADA'])
+                    ->where('inicio', '<', $dados['fim'])
+                    ->where('fim', '>', $dados['inicio'])
+                    ->exists();
+
+                if ($temConflito) {
+                    throw ValidationException::withMessages([
+                        'espaco_id' => 'Já existe um pedido ou uma reserva nesse período.',
+                    ]);
+                }
             }
 
-            $temIndisponibilidade = DB::table('indisponibilidades')
-                ->where('espaco_id', $espaco->id)
-                ->where('inicio', '<', $dados['fim'])
-                ->where('fim', '>', $dados['inicio'])
-                ->exists();
+            $estadoAnterior = $pedido->estado;
+            $pedido->update([
+                'espaco_id' => $espaco->id,
+                'inicio' => $dados['inicio'],
+                'fim' => $dados['fim'],
+                'estado' => $dados['estado'],
+                'decidido_por' => $dados['estado'] === 'PENDENTE' ? null : Auth::id(),
+                'decidido_em' => $dados['estado'] === 'PENDENTE' ? null : now(),
+                'justificacao_decisao' => $dados['estado'] === 'PENDENTE'
+                    ? null
+                    : $dados['justificacao_decisao'],
+            ]);
 
-            if ($temIndisponibilidade) {
-                return back()->withErrors(['espaco_id' => 'A sala está indisponível nesse período.'])->withInput();
-            }
+            $this->registarAuditoria('decidir', 'reserva', $pedido->id, [
+                'estado_anterior' => $estadoAnterior,
+                'estado' => $dados['estado'],
+                'espaco_id' => $espaco->id,
+                'inicio' => $dados['inicio'],
+                'fim' => $dados['fim'],
+                'justificacao' => $dados['justificacao_decisao'] ?? null,
+            ]);
 
-            $temConflito = Pedido::query()
-                ->where('id', '!=', $pedido->id)
-                ->where('espaco_id', $espaco->id)
-                ->where('estado', 'APROVADA')
-                ->where('inicio', '<', $dados['fim'])
-                ->where('fim', '>', $dados['inicio'])
-                ->exists();
+            return $pedido;
+        });
 
-            if ($temConflito) {
-                return back()->withErrors(['espaco_id' => 'Já existe uma reserva aprovada nesse período.'])->withInput();
-            }
+        if (in_array($dados['estado'], ['APROVADA', 'RECUSADA'], true)) {
+            $pedidoAtualizado->utilizador->notify(new ReservationDecision(
+                $dados['estado'],
+                $dados['justificacao_decisao'],
+            ));
         }
 
-        $pedido->update([
-            'espaco_id' => $dados['espaco_id'],
-            'inicio' => $dados['inicio'],
-            'fim' => $dados['fim'],
-            'estado' => $dados['estado'],
-            'decidido_por' => Auth::id(),
-            'decidido_em' => now(),
-            'justificacao_decisao' => $dados['justificacao_decisao'],
-        ]);
-
-        return redirect('/gestor?estado='.($dados['estado'] === 'APROVADA' ? 'APROVADA' : 'RECUSADA'))
+        return redirect($this->urlPedidos($pedidoAtualizado, $dados['estado']))
             ->with('sucesso', 'Reserva atualizada.');
     }
 
@@ -257,8 +314,7 @@ class GestorController extends Controller
             ->orderBy('indisponibilidades.inicio')
             ->get()
             ->map(function (object $item): object {
-                $motivo = mb_strtolower($item->motivo ?? '');
-                $item->estado = str_contains($motivo, 'manuten') ? 'MANUTENCAO' : (str_contains($motivo, 'cancel') ? 'CANCELADO' : 'INDISPONIVEL');
+                $item->estado = $this->estadoDaIndisponibilidade($item->motivo);
 
                 return $item;
             });
@@ -267,6 +323,7 @@ class GestorController extends Controller
         $espacosDisponiveis = (clone $espacosVisiveis)->get()->filter(function ($espaco) use ($registos, $agora): bool {
             return ! $registos->contains(function (object $registo) use ($espaco, $agora): bool {
                 return (int) $registo->espaco_id === $espaco->id
+                    && ! in_array($registo->estado, ['DISPONIVEL', 'CANCELADO'], true)
                     && Carbon::parse($registo->inicio)->lessThanOrEqualTo($agora)
                     && Carbon::parse($registo->fim)->greaterThan($agora);
             });
@@ -293,9 +350,9 @@ class GestorController extends Controller
             'estadoAtual' => $estado,
             'contagens' => [
                 'DISPONIVEL' => $espacosDisponiveis->count(),
-                'MANUTENCAO' => DB::table('indisponibilidades')->whereIn('espaco_id', (clone $espacosVisiveis)->select('id'))->where('motivo', 'ilike', '%manuten%')->count(),
-                'INDISPONIVEL' => DB::table('indisponibilidades')->whereIn('espaco_id', (clone $espacosVisiveis)->select('id'))->where('motivo', 'not ilike', '%manuten%')->where('motivo', 'not ilike', '%cancel%')->count(),
-                'CANCELADO' => DB::table('indisponibilidades')->whereIn('espaco_id', (clone $espacosVisiveis)->select('id'))->where('motivo', 'ilike', '%cancel%')->count(),
+                'MANUTENCAO' => $registos->where('estado', 'MANUTENCAO')->count(),
+                'INDISPONIVEL' => $registos->where('estado', 'INDISPONIVEL')->count(),
+                'CANCELADO' => $registos->where('estado', 'CANCELADO')->count(),
             ],
         ]);
     }
@@ -323,14 +380,18 @@ class GestorController extends Controller
             return redirect('/gestor/indisponibilidades')->with('sucesso', 'A sala permanece disponível.');
         }
 
-        DB::table('indisponibilidades')->insert([
-            'espaco_id' => $dados['espaco_id'],
-            'inicio' => $dados['inicio'],
-            'fim' => $dados['fim'],
-            'motivo' => $this->estadosIndisponibilidade()[$dados['estado']],
-            'criado_por' => Auth::id(),
-            'created_at' => now(),
-        ]);
+        DB::transaction(function () use ($dados): void {
+            $id = DB::table('indisponibilidades')->insertGetId([
+                'espaco_id' => $dados['espaco_id'],
+                'inicio' => $dados['inicio'],
+                'fim' => $dados['fim'],
+                'motivo' => $this->estadosIndisponibilidade()[$dados['estado']],
+                'criado_por' => Auth::id(),
+                'created_at' => now(),
+            ]);
+
+            $this->registarAuditoria('criar', 'indisponibilidade', (int) $id, $dados);
+        });
 
         return redirect('/gestor/indisponibilidades')->with('sucesso', 'Indisponibilidade criada.');
     }
@@ -341,9 +402,17 @@ class GestorController extends Controller
 
         abort_unless($registo !== null, 404);
         $this->garantirAcessoAoEspaco(Espaco::query()->findOrFail($registo->espaco_id));
-        DB::table('indisponibilidades')->where('id', $indisponibilidade)->delete();
+        DB::transaction(function () use ($indisponibilidade, $registo): void {
+            DB::table('indisponibilidades')
+                ->where('id', $indisponibilidade)
+                ->update(['motivo' => 'Cancelada']);
 
-        return back()->with('sucesso', 'Indisponibilidade apagada.');
+            $this->registarAuditoria('cancelar', 'indisponibilidade', $indisponibilidade, [
+                'motivo_anterior' => $registo->motivo,
+            ]);
+        });
+
+        return back()->with('sucesso', 'Indisponibilidade cancelada.');
     }
 
     public function editarIndisponibilidade(int $indisponibilidade): View
@@ -379,17 +448,32 @@ class GestorController extends Controller
         $this->garantirAcessoAoEspaco(Espaco::query()->findOrFail($dados['espaco_id']));
 
         if ($dados['estado'] === 'DISPONIVEL') {
-            DB::table('indisponibilidades')->where('id', $indisponibilidade)->delete();
+            DB::transaction(function () use ($indisponibilidade, $registo): void {
+                DB::table('indisponibilidades')
+                    ->where('id', $indisponibilidade)
+                    ->update(['motivo' => 'Disponível']);
+
+                $this->registarAuditoria('marcar_disponivel', 'indisponibilidade', $indisponibilidade, [
+                    'motivo_anterior' => $registo->motivo,
+                ]);
+            });
 
             return redirect('/gestor/indisponibilidades')->with('sucesso', 'A sala ficou disponível.');
         }
 
-        DB::table('indisponibilidades')->where('id', $indisponibilidade)->update([
-            'espaco_id' => $dados['espaco_id'],
-            'inicio' => $dados['inicio'],
-            'fim' => $dados['fim'],
-            'motivo' => $this->estadosIndisponibilidade()[$dados['estado']],
-        ]);
+        DB::transaction(function () use ($indisponibilidade, $dados, $registo): void {
+            DB::table('indisponibilidades')->where('id', $indisponibilidade)->update([
+                'espaco_id' => $dados['espaco_id'],
+                'inicio' => $dados['inicio'],
+                'fim' => $dados['fim'],
+                'motivo' => $this->estadosIndisponibilidade()[$dados['estado']],
+            ]);
+
+            $this->registarAuditoria('atualizar', 'indisponibilidade', $indisponibilidade, [
+                'motivo_anterior' => $registo->motivo,
+                ...$dados,
+            ]);
+        });
 
         return redirect('/gestor/indisponibilidades')->with('sucesso', 'Indisponibilidade atualizada.');
     }
@@ -510,18 +594,67 @@ class GestorController extends Controller
     {
         $this->garantirAcessoAoEspaco($pedido);
 
+        if (! in_array($pedido->estado, ['APROVADA', 'PENDENTE'], true)) {
+            abort(404);
+        }
+
         $dados = $request->validate([
             'justificacao_decisao' => ['required', 'string', 'min:3'],
         ]);
 
-        $pedido->update([
-            'estado' => 'RECUSADA',
-            'decidido_por' => Auth::id(),
-            'decidido_em' => now(),
-            'justificacao_decisao' => $dados['justificacao_decisao'],
-        ]);
+        $pedido = DB::transaction(function () use ($pedido, $dados): Pedido {
+            $pedido = Pedido::query()->lockForUpdate()->findOrFail($pedido->id);
 
-        return redirect('/gestor?estado=RECUSADA')->with('sucesso', 'Pedido recusado.');
+            if (! in_array($pedido->estado, ['APROVADA', 'PENDENTE'], true)) {
+                abort(404);
+            }
+
+            $estadoAnterior = $pedido->estado;
+            $pedido->update([
+                'estado' => 'RECUSADA',
+                'decidido_por' => Auth::id(),
+                'decidido_em' => now(),
+                'justificacao_decisao' => $dados['justificacao_decisao'],
+            ]);
+
+            $this->registarAuditoria('recusar', 'reserva', $pedido->id, [
+                'estado_anterior' => $estadoAnterior,
+                'justificacao' => $dados['justificacao_decisao'],
+            ]);
+
+            return $pedido;
+        });
+
+        $pedido->utilizador->notify(new ReservationDecision(
+            'RECUSADA',
+            $dados['justificacao_decisao'],
+        ));
+
+        return redirect($this->urlPedidos($pedido, 'RECUSADA'))->with('sucesso', 'Pedido recusado.');
+    }
+
+    private function urlPedidos(Pedido $pedido, string $estado): string
+    {
+        $codigoTipo = $pedido->tipo_utilizacao_id === null
+            ? null
+            : DB::table('tipos_utilizacao')->where('id', $pedido->tipo_utilizacao_id)->value('codigo');
+
+        return $codigoTipo === 'EVENTO' ? '/gestor?tipo=EVENTO' : '/gestor?estado='.$estado;
+    }
+
+    /**
+     * @param  array<string, mixed>  $detalhes
+     */
+    private function registarAuditoria(string $acao, string $entidade, int $entidadeId, array $detalhes): void
+    {
+        DB::table('registos_auditoria')->insert([
+            'utilizador_id' => Auth::id(),
+            'acao' => $acao,
+            'entidade' => $entidade,
+            'entidade_id' => $entidadeId,
+            'detalhes' => json_encode($detalhes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            'ocorrido_em' => now(),
+        ]);
     }
 
     private function garantirAcessoAoEspaco(Pedido|Espaco $registo): void

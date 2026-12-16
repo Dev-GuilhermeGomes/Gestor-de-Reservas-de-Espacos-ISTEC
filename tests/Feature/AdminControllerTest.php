@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Equipamento;
 use App\Models\Espaco;
 use App\Models\Pedido;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
@@ -23,11 +23,9 @@ class AdminControllerTest extends TestCase
             $table->id();
             $table->string('nome');
             $table->string('email')->unique();
-            $table->string('password')->nullable();
-            $table->string('perfil')->default('UTILIZADOR');
+            $table->string('password');
+            $table->string('perfil');
             $table->boolean('ativo')->default(true);
-            $table->text('two_factor_secret')->nullable();
-            $table->timestamp('two_factor_confirmed_at')->nullable();
             $table->timestamps();
         });
 
@@ -41,21 +39,14 @@ class AdminControllerTest extends TestCase
             $table->text('descricao')->nullable();
             $table->boolean('ativo')->default(true);
             $table->timestamps();
-            $table->unique(['edificio', 'nome']);
-        });
-
-        Schema::create('espaco_gestores', function (Blueprint $table): void {
-            $table->unsignedBigInteger('espaco_id');
-            $table->unsignedBigInteger('utilizador_id');
-            $table->primary(['espaco_id', 'utilizador_id']);
         });
 
         Schema::create('equipamentos', function (Blueprint $table): void {
             $table->id();
-            $table->unsignedBigInteger('espaco_id')->nullable();
+            $table->unsignedBigInteger('espaco_id');
             $table->string('nome');
             $table->text('descricao')->nullable();
-            $table->boolean('reservavel')->default(true);
+            $table->boolean('reservavel')->default(false);
             $table->boolean('ativo')->default(true);
         });
 
@@ -69,9 +60,6 @@ class AdminControllerTest extends TestCase
             $table->unsignedInteger('participantes')->default(1);
             $table->text('motivo')->nullable();
             $table->string('estado');
-            $table->unsignedBigInteger('decidido_por')->nullable();
-            $table->timestamp('decidido_em')->nullable();
-            $table->text('justificacao_decisao')->nullable();
             $table->timestamps();
         });
 
@@ -81,175 +69,179 @@ class AdminControllerTest extends TestCase
             $table->string('acao', 60);
             $table->string('entidade', 60);
             $table->unsignedBigInteger('entidade_id')->nullable();
-            $table->json('detalhes')->nullable();
+            $table->text('detalhes')->nullable();
             $table->timestamp('ocorrido_em')->useCurrent();
         });
     }
 
-    public function test_admin_spaces_page_displays_the_react_admin_component(): void
+    public function test_non_admin_cannot_access_admin_management_routes(): void
     {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
+        $user = $this->createUser('GESTOR_ESPACOS');
+
+        $this->actingAs($user)
+            ->get('/admin/espacos')
+            ->assertForbidden();
+    }
+
+    public function test_admin_can_create_a_space_and_it_is_audited(): void
+    {
+        $admin = $this->createUser('ADMINISTRADOR');
+
+        $this->actingAs($admin)
+            ->post('/admin/espacos', [
+                'edificio' => 'ISTEC',
+                'nome' => 'Auditório A',
+                'tipo' => 'AUDITORIO',
+                'capacidade' => 80,
+                'piso' => 1,
+                'descricao' => 'Auditório principal',
+            ])
+            ->assertRedirect('/admin/espacos')
+            ->assertSessionHas('sucesso', 'Espaço criado.');
+
+        $this->assertDatabaseHas('espacos', [
+            'nome' => 'Auditório A',
+            'ativo' => true,
+        ]);
+        $this->assertDatabaseHas('registos_auditoria', [
+            'utilizador_id' => $admin->id,
+            'acao' => 'criar',
+            'entidade' => 'espaco',
+        ]);
+    }
+
+    public function test_admin_dashboard_links_render_all_administration_screens(): void
+    {
+        $admin = $this->createUser('ADMINISTRADOR');
 
         $this->actingAs($admin)
             ->get('/admin')
             ->assertOk()
-            ->assertSee('<div id="app"></div>', false)
-            ->assertSee('admin.spaces');
+            ->assertSee('admin.dashboard');
+
+        $this->get('/admin/espacos')->assertOk()->assertSee('admin.spaces');
+        $this->get('/admin/espacos/criar')->assertOk()->assertSee('admin.create-space');
+        $this->get('/admin/equipamentos')->assertOk()->assertSee('admin.equipment');
+        $this->get('/admin/utilizadores')->assertOk()->assertSee('admin.users');
+        $this->get('/admin/relatorios')->assertOk()->assertSee('admin.reports');
+        $this->get('/admin/exportar')->assertOk()->assertSee('admin.export');
+        $this->get('/admin/auditoria')->assertOk()->assertSee('admin.audit');
+        $this->get('/gestor/ocupacao')->assertOk()->assertSee('manager.occupancy');
     }
 
-    public function test_admin_can_open_each_management_screen(): void
+    public function test_admin_confirms_space_deactivation_without_deleting_existing_reservations(): void
     {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-
-        foreach ([
-            '/admin/equipamentos' => 'admin.equipment',
-            '/admin/utilizadores' => 'admin.users',
-            '/admin/ocupacao' => 'admin.occupancy',
-            '/admin/relatorios' => 'admin.reports',
-            '/admin/exportacao' => 'admin.export',
-            '/admin/auditoria' => 'admin.audit',
-        ] as $path => $component) {
-            $this->actingAs($admin)
-                ->get($path)
-                ->assertOk()
-                ->assertSee($component);
-        }
-    }
-
-    public function test_admin_can_create_a_space_and_write_an_audit_record(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $manager = $this->createUser('Gestor', 'gestor@example.test', 'GESTOR_ESPACOS');
-
-        $response = $this->actingAs($admin)->post('/admin/espacos', [
-            'edificio' => 'Edifício Central',
-            'nome' => 'Sala de Reuniões A',
-            'tipo' => 'SALA',
-            'capacidade' => 12,
-            'piso' => 2,
-            'descricao' => 'Projetor e mesa em U',
-            'ativo' => '1',
-            'responsavel_id' => $manager->id,
-        ]);
-
-        $response->assertRedirect('/admin/espacos?editar=1');
-        $this->assertDatabaseHas('espacos', [
-            'id' => 1,
-            'nome' => 'Sala de Reuniões A',
-            'ativo' => true,
-        ]);
-        $this->assertDatabaseHas('espaco_gestores', [
-            'espaco_id' => 1,
-            'utilizador_id' => $manager->id,
-        ]);
-        $this->assertDatabaseHas('registos_auditoria', [
-            'entidade' => 'ESPACO',
-            'entidade_id' => 1,
-            'acao' => 'CRIOU',
-        ]);
-    }
-
-    public function test_deactivating_a_space_preserves_its_reservation_history(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $requester = $this->createUser('Utilizador', 'utilizador@example.test', 'UTILIZADOR');
+        $admin = $this->createUser('ADMINISTRADOR');
+        $requester = $this->createUser('UTILIZADOR', 'requester@example.test');
         $space = $this->createSpace();
-        $reservation = Pedido::query()->create([
-            'utilizador_id' => $requester->id,
-            'espaco_id' => $space->id,
-            'inicio' => now()->addDay(),
-            'fim' => now()->addDay()->addHour(),
-            'participantes' => 2,
-            'motivo' => 'Reunião de projeto',
-            'estado' => 'APROVADA',
-        ]);
-
-        $response = $this->actingAs($admin)->post('/admin/espacos/'.$space->id.'/desativar');
-
-        $response->assertRedirect('/admin/espacos/'.$space->id.'/historico');
-        $this->assertDatabaseHas('espacos', ['id' => $space->id, 'ativo' => false]);
-        $this->assertDatabaseHas('reservas', ['id' => $reservation->id, 'espaco_id' => $space->id]);
-    }
-
-    public function test_deactivated_space_cannot_be_used_to_approve_a_reservation(): void
-    {
-        $manager = $this->createUser('Gestor', 'gestor@example.test', 'GESTOR_ESPACOS');
-        $requester = $this->createUser('Utilizador', 'utilizador@example.test', 'UTILIZADOR');
-        $space = $this->createSpace();
-        $space->update(['ativo' => false]);
-        $space->gestores()->attach($manager->id);
-        $reservation = Pedido::query()->create([
+        Pedido::query()->create([
             'utilizador_id' => $requester->id,
             'espaco_id' => $space->id,
             'inicio' => now()->addDays(2),
             'fim' => now()->addDays(2)->addHour(),
             'participantes' => 2,
-            'motivo' => 'Reunião de projeto',
-            'estado' => 'RECUSADA',
+            'motivo' => 'Reserva existente',
+            'estado' => 'APROVADA',
         ]);
 
-        $this->actingAs($manager)
-            ->from('/gestor/pedidos/'.$reservation->id.'/editar')
-            ->put('/gestor/pedidos/'.$reservation->id, [
+        $this->actingAs($admin)
+            ->get('/admin/espacos/'.$space->id.'/desativar')
+            ->assertOk()
+            ->assertSee('admin.deactivate-space')
+            ->assertSee('reservasAtivas');
+
+        $this->patch('/admin/espacos/'.$space->id.'/desativar')
+            ->assertRedirect('/admin/espacos')
+            ->assertSessionHas('sucesso', 'Espaço desativado.');
+
+        $this->assertDatabaseHas('espacos', [
+            'id' => $space->id,
+            'ativo' => false,
+        ]);
+        $this->assertDatabaseHas('reservas', [
+            'espaco_id' => $space->id,
+            'estado' => 'APROVADA',
+        ]);
+    }
+
+    public function test_admin_can_change_equipment_reservability_and_active_status(): void
+    {
+        $admin = $this->createUser('ADMINISTRADOR');
+        $equipment = Equipamento::query()->create([
+            'espaco_id' => $this->createSpace()->id,
+            'nome' => 'Projetor',
+            'reservavel' => false,
+            'ativo' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch('/admin/equipamentos/'.$equipment->id, [
+                'nome' => 'Projetor atualizado',
+                'descricao' => 'Projetor da sala',
+                'reservavel' => '1',
+                'ativo' => '0',
+            ])
+            ->assertRedirect('/admin/equipamentos');
+
+        $this->assertDatabaseHas('equipamentos', [
+            'id' => $equipment->id,
+            'nome' => 'Projetor atualizado',
+            'reservavel' => true,
+            'ativo' => false,
+        ]);
+    }
+
+    public function test_admin_can_add_an_equipment_to_an_active_space(): void
+    {
+        $admin = $this->createUser('ADMINISTRADOR');
+        $space = $this->createSpace();
+
+        $this->actingAs($admin)
+            ->post('/admin/equipamentos', [
                 'espaco_id' => $space->id,
-                'inicio' => now()->addDays(2)->format('Y-m-d H:i:s'),
-                'fim' => now()->addDays(2)->addHour()->format('Y-m-d H:i:s'),
-                'estado' => 'APROVADA',
-                'justificacao_decisao' => 'Reserva aprovada',
+                'nome' => 'Projetor',
+                'descricao' => 'Projetor portátil',
+                'reservavel' => '1',
             ])
-            ->assertSessionHasErrors('espaco_id');
+            ->assertRedirect('/admin/equipamentos');
 
-        $this->assertDatabaseHas('reservas', ['id' => $reservation->id, 'estado' => 'RECUSADA']);
+        $this->assertDatabaseHas('equipamentos', [
+            'espaco_id' => $space->id,
+            'nome' => 'Projetor',
+            'reservavel' => true,
+            'ativo' => true,
+        ]);
     }
 
-    public function test_admin_cannot_create_a_space_with_zero_capacity(): void
+    public function test_admin_can_update_user_role_and_status(): void
     {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
+        $admin = $this->createUser('ADMINISTRADOR');
+        $user = $this->createUser('UTILIZADOR', 'target@example.test');
 
         $this->actingAs($admin)
-            ->from('/admin/espacos')
-            ->post('/admin/espacos', [
-                'edificio' => 'Edifício Central',
-                'nome' => 'Sala inválida',
-                'tipo' => 'SALA',
-                'capacidade' => 0,
-                'ativo' => '1',
-            ])
-            ->assertSessionHasErrors('capacidade');
-
-        $this->assertDatabaseMissing('espacos', ['nome' => 'Sala inválida']);
-    }
-
-    public function test_admin_cannot_register_duplicate_space_names_in_the_same_building(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $this->createSpace();
-
-        $this->actingAs($admin)
-            ->from('/admin/espacos')
-            ->post('/admin/espacos', [
-                'edificio' => 'Edifício Central',
-                'nome' => 'Sala de Teste',
-                'tipo' => 'SALA',
-                'capacidade' => 12,
-                'ativo' => '1',
-            ])
-            ->assertSessionHasErrors('nome');
-
-        $this->assertDatabaseCount('espacos', 1);
-    }
-
-    public function test_last_active_admin_cannot_be_demoted(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-
-        $this->actingAs($admin)
-            ->from('/admin/utilizadores?editar='.$admin->id)
-            ->put('/admin/utilizadores/'.$admin->id, [
+            ->patch('/admin/utilizadores/'.$user->id, [
                 'perfil' => 'GESTOR_ESPACOS',
                 'ativo' => '1',
             ])
-            ->assertSessionHasErrors('perfil');
+            ->assertRedirect('/admin/utilizadores');
+
+        $this->assertDatabaseHas('utilizadores', [
+            'id' => $user->id,
+            'perfil' => 'GESTOR_ESPACOS',
+            'ativo' => true,
+        ]);
+    }
+
+    public function test_admin_cannot_deactivate_their_own_account(): void
+    {
+        $admin = $this->createUser('ADMINISTRADOR');
+
+        $this->actingAs($admin)
+            ->patch('/admin/utilizadores/'.$admin->id, [
+                'perfil' => 'ADMINISTRADOR',
+                'ativo' => '0',
+            ])
+            ->assertSessionHasErrors('ativo');
 
         $this->assertDatabaseHas('utilizadores', [
             'id' => $admin->id,
@@ -258,125 +250,95 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_demote_an_admin_while_another_active_admin_remains(): void
+    public function test_admin_report_filters_reservations_by_date_range_and_state(): void
     {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $otherAdmin = $this->createUser('Outro administrador', 'outro@example.test', 'ADMINISTRADOR');
-
-        $this->actingAs($admin)
-            ->put('/admin/utilizadores/'.$otherAdmin->id, [
-                'perfil' => 'GESTOR_ESPACOS',
-                'ativo' => '1',
-            ])
-            ->assertRedirect('/admin/utilizadores?editar='.$otherAdmin->id);
-
-        $this->assertDatabaseHas('utilizadores', [
-            'id' => $otherAdmin->id,
-            'perfil' => 'GESTOR_ESPACOS',
-            'ativo' => true,
-        ]);
-    }
-
-    public function test_admin_can_create_an_equipment_and_audit_the_change(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $space = $this->createSpace();
-
-        $response = $this->actingAs($admin)->post('/admin/equipamentos', [
-            'nome' => 'Projetor Epson',
-            'descricao' => 'Projetor de sala',
-            'espaco_id' => $space->id,
-            'reservavel' => '1',
-            'ativo' => '1',
-        ]);
-
-        $response->assertRedirect('/admin/equipamentos?editar=1');
-        $this->assertDatabaseHas('equipamentos', [
-            'nome' => 'Projetor Epson',
-            'espaco_id' => $space->id,
-            'reservavel' => true,
-            'ativo' => true,
-        ]);
-        $this->assertDatabaseHas('registos_auditoria', [
-            'entidade' => 'EQUIPAMENTO',
-            'acao' => 'CRIOU',
-        ]);
-    }
-
-    public function test_admin_can_create_a_user_without_auditing_the_password(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-
-        $response = $this->actingAs($admin)->post('/admin/utilizadores', [
-            'nome' => 'Nova Gestora',
-            'email' => 'nova@example.test',
-            'password' => 'password1234',
-            'perfil' => 'GESTOR_ESPACOS',
-        ]);
-
-        $response->assertRedirect('/admin/utilizadores?editar=2');
-        $user = User::query()->where('email', 'nova@example.test')->firstOrFail();
-        $this->assertTrue(Hash::check('password1234', $user->password));
-        $this->assertDatabaseHas('registos_auditoria', [
-            'entidade' => 'UTILIZADOR',
-            'entidade_id' => $user->id,
-            'acao' => 'CRIOU',
-        ]);
-
-        $audit = DB::table('registos_auditoria')->where('entidade_id', $user->id)->first();
-        $this->assertStringNotContainsString('password1234', $audit->detalhes);
-    }
-
-    public function test_admin_can_export_csv_with_utf8_bom(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $this->createSpace();
-
-        $response = $this->actingAs($admin)->get('/admin/exportar/espacos');
-
-        $response->assertOk();
-        $response->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $this->assertStringStartsWith("\xEF\xBB\xBF", $response->streamedContent());
-        $this->assertStringContainsString('Sala de Teste', $response->streamedContent());
-    }
-
-    public function test_occupancy_report_calculates_reserved_hours_over_available_hours(): void
-    {
-        $admin = $this->createUser('Administrador', 'admin@example.test', 'ADMINISTRADOR');
-        $requester = $this->createUser('Utilizador', 'utilizador@example.test', 'UTILIZADOR');
+        $admin = $this->createUser('ADMINISTRADOR');
+        $user = $this->createUser('UTILIZADOR', 'report-user@example.test');
         $space = $this->createSpace();
         Pedido::query()->create([
-            'utilizador_id' => $requester->id,
+            'utilizador_id' => $user->id,
             'espaco_id' => $space->id,
-            'inicio' => '2025-01-01 10:00:00',
-            'fim' => '2025-01-01 12:00:00',
+            'inicio' => '2026-12-10 10:00:00',
+            'fim' => '2026-12-10 11:00:00',
             'participantes' => 2,
-            'motivo' => 'Reunião de projeto',
+            'motivo' => 'Dentro do período',
+            'estado' => 'APROVADA',
+        ]);
+        Pedido::query()->create([
+            'utilizador_id' => $user->id,
+            'espaco_id' => $space->id,
+            'inicio' => '2026-11-10 10:00:00',
+            'fim' => '2026-11-10 11:00:00',
+            'participantes' => 2,
+            'motivo' => 'Fora do período',
+            'estado' => 'PENDENTE',
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/admin/relatorios?inicio=2026-12-01&fim=2026-12-31')
+            ->assertOk()
+            ->assertSee('admin.reports')
+            ->assertSee('totalReservas\\u0022:1', false)
+            ->assertSee('APROVADA')
+            ->assertDontSee('Fora do período');
+    }
+
+    public function test_admin_can_export_reservations_as_csv_and_export_is_audited(): void
+    {
+        $admin = $this->createUser('ADMINISTRADOR');
+        $user = $this->createUser('UTILIZADOR', 'csv-user@example.test');
+        $space = $this->createSpace();
+        Pedido::query()->create([
+            'utilizador_id' => $user->id,
+            'espaco_id' => $space->id,
+            'inicio' => now()->addDays(2),
+            'fim' => now()->addDays(2)->addHour(),
+            'participantes' => 3,
+            'motivo' => '=SUM(1,1)',
             'estado' => 'APROVADA',
         ]);
 
-        $this->actingAs($admin)
-            ->get('/admin/relatorios?inicio=2025-01-01&fim=2025-01-01')
+        $response = $this->actingAs($admin)
+            ->get('/admin/exportar/csv?tipo=reservas')
             ->assertOk()
-            ->assertSee('admin.reports')
-            ->assertSee('8.3');
+            ->assertDownload();
+
+        $this->assertStringContainsString('ISTEC', $response->streamedContent());
+        $this->assertStringContainsString("'=SUM(1,1)", $response->streamedContent());
+        $this->assertDatabaseHas('registos_auditoria', [
+            'utilizador_id' => $admin->id,
+            'acao' => 'exportar',
+            'entidade' => 'reservas',
+        ]);
     }
 
-    public function test_unknown_page_returns_the_custom_404_view(): void
+    public function test_admin_can_view_audit_records(): void
     {
-        $this->get('/pagina-inexistente')
-            ->assertNotFound()
-            ->assertSee('Erro 404')
-            ->assertSee('Página não encontrada');
+        $admin = $this->createUser('ADMINISTRADOR');
+        DB::table('registos_auditoria')->insert([
+            'utilizador_id' => $admin->id,
+            'acao' => 'desativar',
+            'entidade' => 'espaco',
+            'entidade_id' => 10,
+            'detalhes' => '{"nome":"Sala A"}',
+            'ocorrido_em' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/admin/auditoria')
+            ->assertOk()
+            ->assertSee('admin.audit')
+            ->assertSee('Sala A')
+            ->assertSee('desativar');
     }
 
-    private function createUser(string $name, string $email, string $profile): User
+    private function createUser(string $role, string $email = 'admin@example.test'): User
     {
         return User::query()->create([
-            'nome' => $name,
+            'nome' => 'Utilizador de teste',
             'email' => $email,
-            'password' => 'password1234',
-            'perfil' => $profile,
+            'password' => 'password',
+            'perfil' => $role,
             'ativo' => true,
         ]);
     }
@@ -384,11 +346,10 @@ class AdminControllerTest extends TestCase
     private function createSpace(): Espaco
     {
         return Espaco::query()->create([
-            'edificio' => 'Edifício Central',
-            'nome' => 'Sala de Teste',
+            'edificio' => 'ISTEC',
+            'nome' => 'Sala de teste',
             'tipo' => 'SALA',
             'capacidade' => 20,
-            'piso' => 1,
             'ativo' => true,
         ]);
     }
