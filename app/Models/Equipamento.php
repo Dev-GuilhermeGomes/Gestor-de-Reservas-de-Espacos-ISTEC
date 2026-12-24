@@ -2,11 +2,16 @@
 
 namespace App\Models;
 
+use Database\Factories\EquipamentoFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Equipamento extends Model
 {
+    /** @use HasFactory<EquipamentoFactory> */
+    use HasFactory;
+
     protected $table = 'equipamentos';
 
     public $timestamps = false;

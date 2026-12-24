@@ -40,4 +40,9 @@ class User extends Authenticatable
     {
         return '';
     }
+
+    public function eAdministrador(): bool
+    {
+        return $this->perfil === 'ADMINISTRADOR';
+    }
 }
