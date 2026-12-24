@@ -32,6 +32,16 @@ class UserFactory extends Factory
         ];
     }
 
+    public function administrador(): static
+    {
+        return $this->state(fn (): array => ['perfil' => 'ADMINISTRADOR']);
+    }
+
+    public function gestor(): static
+    {
+        return $this->state(fn (): array => ['perfil' => 'GESTOR_ESPACOS']);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */
