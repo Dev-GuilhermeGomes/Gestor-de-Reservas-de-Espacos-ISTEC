@@ -16,6 +16,14 @@ class ApplicationMigrationsTest extends TestCase
         $exitCode = Artisan::call('migrate:fresh', ['--force' => true]);
 
         $this->assertSame(0, $exitCode, Artisan::output());
+        $this->assertTrue(Schema::hasTable('utilizadores'));
+        $this->assertTrue(Schema::hasTable('espacos'));
+        $this->assertTrue(Schema::hasTable('equipamentos'));
+        $this->assertTrue(Schema::hasTable('reservas'));
+        $this->assertTrue(Schema::hasTable('indisponibilidades'));
+        $this->assertTrue(Schema::hasTable('registos_auditoria'));
+        $this->assertTrue(Schema::hasColumn('utilizadores', 'two_factor_secret'));
+        $this->assertTrue(Schema::hasColumn('reservas', 'justificacao_decisao'));
     }
 
     public function test_rolling_back_both_two_factor_migrations_succeeds(): void

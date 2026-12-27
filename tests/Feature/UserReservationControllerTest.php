@@ -157,6 +157,34 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 1);
     }
 
+    public function test_user_cannot_submit_a_reservation_during_an_unavailability(): void
+    {
+        $user = $this->makeUser(1, 'user@example.test');
+        $space = $this->createSpace();
+        $typeId = $this->createUtilizationType();
+        $start = now()->addDays(2)->setTime(10, 0);
+
+        Schema::getConnection()->table('indisponibilidades')->insert([
+            'espaco_id' => $space->id,
+            'inicio' => $start,
+            'fim' => $start->copy()->addHour(),
+            'motivo' => 'Manutenção',
+        ]);
+
+        $this->actingAs($user)
+            ->post('/utilizador/reservar', [
+                'espaco_id' => $space->id,
+                'tipo_utilizacao_id' => $typeId,
+                'inicio' => $start->format('Y-m-d H:i:s'),
+                'fim' => $start->copy()->addHour()->format('Y-m-d H:i:s'),
+                'participantes' => 3,
+                'motivo' => 'Reunião de projeto',
+            ])
+            ->assertSessionHasErrors('inicio');
+
+        $this->assertDatabaseCount('reservas', 0);
+    }
+
     public function test_user_cannot_submit_a_reservation_during_a_pending_event_request(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -241,6 +269,22 @@ class UserReservationControllerTest extends TestCase
         ]);
     }
 
+    public function test_user_cannot_cancel_a_past_reservation(): void
+    {
+        $user = $this->makeUser(1, 'user@example.test');
+        $space = $this->createSpace();
+        $reservation = $this->createReservation($user, $space, now()->subHours(2));
+
+        $this->actingAs($user)
+            ->post('/utilizador/reservas/'.$reservation->id.'/cancelar')
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'APROVADA',
+        ]);
+    }
+
     public function test_user_can_cancel_their_future_reservation(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -254,6 +298,32 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseHas('reservas', [
             'id' => $reservation->id,
             'estado' => 'CANCELADO',
+        ]);
+    }
+
+    public function test_user_cannot_update_a_past_reservation(): void
+    {
+        $user = $this->makeUser(1, 'user@example.test');
+        $space = $this->createSpace();
+        $typeId = $this->createUtilizationType();
+        $reservation = $this->createReservation($user, $space, now()->subHours(2));
+        $newStart = now()->addDays(2)->setTime(10, 0);
+
+        $this->actingAs($user)
+            ->put('/utilizador/reservas/'.$reservation->id, [
+                'espaco_id' => $space->id,
+                'tipo_utilizacao_id' => $typeId,
+                'inicio' => $newStart->format('Y-m-d H:i:s'),
+                'fim' => $newStart->copy()->addHour()->format('Y-m-d H:i:s'),
+                'participantes' => 2,
+                'motivo' => 'Tentativa de alteração',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'APROVADA',
+            'motivo' => 'Reserva de teste',
         ]);
     }
 

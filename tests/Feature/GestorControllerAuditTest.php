@@ -331,6 +331,20 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    public function test_refusing_a_reservation_requires_a_justification(): void
+    {
+        ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
+
+        $this->actingAs($manager)
+            ->post('/gestor/pedidos/'.$reservation->id.'/recusar', [])
+            ->assertSessionHasErrors('justificacao_decisao');
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'PENDENTE',
+        ]);
+    }
+
     public function test_manager_can_open_the_editor_for_a_pending_reservation(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
