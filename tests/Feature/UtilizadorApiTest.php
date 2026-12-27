@@ -5,12 +5,15 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('API de utilizadores')]
 class UtilizadorApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    #[TestDox('Devolve um perfil seguro sem expor a palavra-passe nem o segredo 2FA')]
     public function test_authenticated_user_can_read_a_safe_profile(): void
     {
         $utilizador = User::factory()->create([
@@ -25,11 +28,13 @@ class UtilizadorApiTest extends TestCase
             ->assertJsonMissingPath('data.two_factor_secret');
     }
 
+    #[TestDox('Impede convidados de aceder à API de utilizadores')]
     public function test_guest_cannot_access_user_api(): void
     {
         $this->getJson('/api/v1/utilizadores')->assertUnauthorized();
     }
 
+    #[TestDox('Permite ao administrador criar um utilizador sem expor a palavra-passe')]
     public function test_administrator_can_create_a_user_without_exposing_password(): void
     {
         $admin = User::factory()->create(['perfil' => 'ADMINISTRADOR']);
@@ -54,6 +59,7 @@ class UtilizadorApiTest extends TestCase
         $this->assertTrue(Hash::check('uma-palavra-passe-segura', User::query()->where('email', 'nova@example.test')->value('password')));
     }
 
+    #[TestDox('Impede utilizadores comuns de gerir contas')]
     public function test_regular_user_cannot_manage_user_accounts(): void
     {
         $utilizador = User::factory()->create();
@@ -67,6 +73,7 @@ class UtilizadorApiTest extends TestCase
             ->assertForbidden();
     }
 
+    #[TestDox('Permite ao administrador filtrar utilizadores e consultar totais')]
     public function test_administrator_can_filter_users_and_read_account_totals(): void
     {
         $admin = User::factory()->create([
@@ -98,6 +105,7 @@ class UtilizadorApiTest extends TestCase
             ->assertJsonPath('resumo.ativos', 2);
     }
 
+    #[TestDox('Permite ao administrador alterar o perfil e o estado de um utilizador')]
     public function test_administrator_can_change_user_profile_and_active_state(): void
     {
         $admin = User::factory()->create(['perfil' => 'ADMINISTRADOR']);
@@ -118,6 +126,7 @@ class UtilizadorApiTest extends TestCase
         ]);
     }
 
+    #[TestDox('Impede o administrador de desativar a própria conta')]
     public function test_administrator_cannot_deactivate_its_own_account(): void
     {
         $admin = User::factory()->create(['perfil' => 'ADMINISTRADOR']);

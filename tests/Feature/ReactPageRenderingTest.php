@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('Apresentação das páginas React')]
 class ReactPageRenderingTest extends TestCase
 {
     protected function setUp(): void
@@ -47,6 +49,7 @@ class ReactPageRenderingTest extends TestCase
         });
     }
 
+    #[TestDox('Apresenta o ponto de montagem React na página de início de sessão')]
     public function test_login_route_serves_the_react_mount_point(): void
     {
         $this->get('/login')
@@ -55,6 +58,7 @@ class ReactPageRenderingTest extends TestCase
             ->assertSee('auth.login');
     }
 
+    #[TestDox('Apresenta a página personalizada para endereços HTML inexistentes')]
     public function test_unknown_html_route_renders_the_branded_not_found_page(): void
     {
         $this->get('/pagina-inexistente')
@@ -63,6 +67,7 @@ class ReactPageRenderingTest extends TestCase
             ->assertSee('Voltar ao início');
     }
 
+    #[TestDox('Mantém uma resposta 404 em JSON para endereços JSON inexistentes')]
     public function test_unknown_json_route_keeps_a_json_not_found_response(): void
     {
         $this->getJson('/api/pagina-inexistente')
@@ -70,6 +75,7 @@ class ReactPageRenderingTest extends TestCase
             ->assertJsonStructure(['message']);
     }
 
+    #[TestDox('Apresenta a página React de reservas ao utilizador autenticado')]
     public function test_authenticated_user_receives_the_react_reservation_page(): void
     {
         $user = $this->userWithRole('UTILIZADOR');
@@ -89,6 +95,7 @@ class ReactPageRenderingTest extends TestCase
             ->assertSee('Utilizador QA');
     }
 
+    #[TestDox('Impede não administradores de aceder à página React de administração')]
     public function test_non_admin_cannot_access_the_react_admin_page(): void
     {
         $user = $this->userWithRole('GESTOR_ESPACOS');
@@ -98,6 +105,7 @@ class ReactPageRenderingTest extends TestCase
             ->assertForbidden();
     }
 
+    #[TestDox('Apresenta a página React de administração ao administrador')]
     public function test_admin_receives_the_react_admin_page(): void
     {
         $user = $this->userWithRole('ADMINISTRADOR');

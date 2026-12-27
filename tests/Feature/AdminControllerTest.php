@@ -9,8 +9,10 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('Gestão de administração')]
 class AdminControllerTest extends TestCase
 {
     protected function setUp(): void
@@ -74,6 +76,7 @@ class AdminControllerTest extends TestCase
         });
     }
 
+    #[TestDox('Impede utilizadores sem perfil de administrador de aceder à gestão')]
     public function test_non_admin_cannot_access_admin_management_routes(): void
     {
         $user = $this->createUser('GESTOR_ESPACOS');
@@ -83,6 +86,7 @@ class AdminControllerTest extends TestCase
             ->assertForbidden();
     }
 
+    #[TestDox('Permite criar um espaço e regista a ação na auditoria')]
     public function test_admin_can_create_a_space_and_it_is_audited(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -110,6 +114,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Apresenta as páginas de administração a partir do painel')]
     public function test_admin_dashboard_links_render_all_administration_screens(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -129,6 +134,7 @@ class AdminControllerTest extends TestCase
         $this->get('/gestor/ocupacao')->assertOk()->assertSee('manager.occupancy');
     }
 
+    #[TestDox('Desativa um espaço sem eliminar as reservas existentes')]
     public function test_admin_confirms_space_deactivation_without_deleting_existing_reservations(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -164,6 +170,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite alterar se um equipamento está ativo e se pode ser reservado')]
     public function test_admin_can_change_equipment_reservability_and_active_status(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -191,6 +198,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite adicionar equipamento a um espaço ativo')]
     public function test_admin_can_add_an_equipment_to_an_active_space(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -213,6 +221,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite alterar o perfil e o estado de um utilizador')]
     public function test_admin_can_update_user_role_and_status(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -232,6 +241,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Impede o administrador de desativar a própria conta')]
     public function test_admin_cannot_deactivate_their_own_account(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -250,6 +260,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Filtra o relatório de reservas pelo intervalo de datas')]
     public function test_admin_report_filters_reservations_by_date_range_and_state(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -283,6 +294,7 @@ class AdminControllerTest extends TestCase
             ->assertDontSee('Fora do período');
     }
 
+    #[TestDox('Exporta reservas em CSV e regista a exportação na auditoria')]
     public function test_admin_can_export_reservations_as_csv_and_export_is_audited(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');
@@ -312,6 +324,7 @@ class AdminControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Apresenta os registos de auditoria')]
     public function test_admin_can_view_audit_records(): void
     {
         $admin = $this->createUser('ADMINISTRADOR');

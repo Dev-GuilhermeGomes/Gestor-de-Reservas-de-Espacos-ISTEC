@@ -8,8 +8,10 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('Reservas de utilizadores')]
 class UserReservationControllerTest extends TestCase
 {
     protected function setUp(): void
@@ -75,6 +77,7 @@ class UserReservationControllerTest extends TestCase
         });
     }
 
+    #[TestDox('Aprova automaticamente reservas que não são eventos')]
     public function test_non_event_reservations_are_approved_automatically(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -103,6 +106,7 @@ class UserReservationControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Define o dia seguinte como data inicial na página de reservas')]
     public function test_booking_page_defaults_to_tomorrow_so_early_slots_are_available(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -114,6 +118,7 @@ class UserReservationControllerTest extends TestCase
             ->assertSee($tomorrow);
     }
 
+    #[TestDox('Rejeita reservas com mais participantes do que a capacidade do espaço')]
     public function test_user_cannot_reserve_more_participants_than_the_space_capacity(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -135,6 +140,7 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 0);
     }
 
+    #[TestDox('Impede reservas que se sobreponham a uma reserva aprovada')]
     public function test_user_cannot_submit_a_reservation_during_an_approved_booking(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -157,6 +163,36 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 1);
     }
 
+    #[TestDox('Impede reservas durante uma indisponibilidade do espaço')]
+    public function test_user_cannot_submit_a_reservation_during_an_unavailability(): void
+    {
+        $user = $this->makeUser(1, 'user@example.test');
+        $space = $this->createSpace();
+        $typeId = $this->createUtilizationType();
+        $start = now()->addDays(2)->setTime(10, 0);
+
+        Schema::getConnection()->table('indisponibilidades')->insert([
+            'espaco_id' => $space->id,
+            'inicio' => $start,
+            'fim' => $start->copy()->addHour(),
+            'motivo' => 'Manutenção',
+        ]);
+
+        $this->actingAs($user)
+            ->post('/utilizador/reservar', [
+                'espaco_id' => $space->id,
+                'tipo_utilizacao_id' => $typeId,
+                'inicio' => $start->format('Y-m-d H:i:s'),
+                'fim' => $start->copy()->addHour()->format('Y-m-d H:i:s'),
+                'participantes' => 3,
+                'motivo' => 'Reunião de projeto',
+            ])
+            ->assertSessionHasErrors('inicio');
+
+        $this->assertDatabaseCount('reservas', 0);
+    }
+
+    #[TestDox('Impede reservas que se sobreponham a um pedido pendente de evento')]
     public function test_user_cannot_submit_a_reservation_during_a_pending_event_request(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -180,6 +216,7 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 1);
     }
 
+    #[TestDox('Não revela no histórico as reservas de outros utilizadores')]
     public function test_reservation_history_does_not_expose_another_users_records(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -197,6 +234,7 @@ class UserReservationControllerTest extends TestCase
             ->assertDontSee('Informação privada');
     }
 
+    #[TestDox('Permite alterar uma reserva futura não-evento e aprova-a automaticamente')]
     public function test_user_can_update_their_future_non_event_reservation_and_it_is_approved_automatically(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -224,6 +262,7 @@ class UserReservationControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Impede cancelar a reserva de outro utilizador')]
     public function test_user_cannot_cancel_another_users_reservation(): void
     {
         $owner = $this->makeUser(1, 'owner@example.test');
@@ -241,6 +280,24 @@ class UserReservationControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Impede cancelar uma reserva passada')]
+    public function test_user_cannot_cancel_a_past_reservation(): void
+    {
+        $user = $this->makeUser(1, 'user@example.test');
+        $space = $this->createSpace();
+        $reservation = $this->createReservation($user, $space, now()->subHours(2));
+
+        $this->actingAs($user)
+            ->post('/utilizador/reservas/'.$reservation->id.'/cancelar')
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'APROVADA',
+        ]);
+    }
+
+    #[TestDox('Permite cancelar uma reserva futura própria')]
     public function test_user_can_cancel_their_future_reservation(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -257,6 +314,34 @@ class UserReservationControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Impede alterar uma reserva passada')]
+    public function test_user_cannot_update_a_past_reservation(): void
+    {
+        $user = $this->makeUser(1, 'user@example.test');
+        $space = $this->createSpace();
+        $typeId = $this->createUtilizationType();
+        $reservation = $this->createReservation($user, $space, now()->subHours(2));
+        $newStart = now()->addDays(2)->setTime(10, 0);
+
+        $this->actingAs($user)
+            ->put('/utilizador/reservas/'.$reservation->id, [
+                'espaco_id' => $space->id,
+                'tipo_utilizacao_id' => $typeId,
+                'inicio' => $newStart->format('Y-m-d H:i:s'),
+                'fim' => $newStart->copy()->addHour()->format('Y-m-d H:i:s'),
+                'participantes' => 2,
+                'motivo' => 'Tentativa de alteração',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseHas('reservas', [
+            'id' => $reservation->id,
+            'estado' => 'APROVADA',
+            'motivo' => 'Reserva de teste',
+        ]);
+    }
+
+    #[TestDox('Permite pedir um evento para um intervalo personalizado de datas')]
     public function test_user_can_submit_an_event_reservation_for_a_custom_date_range(): void
     {
         $this->travelTo(Carbon::parse('2026-12-12 14:00:00'));
@@ -297,6 +382,7 @@ class UserReservationControllerTest extends TestCase
             ->assertSee('Evento institucional de uma semana');
     }
 
+    #[TestDox('Rejeita eventos pedidos com menos de sete dias de antecedência')]
     public function test_user_cannot_submit_an_event_with_less_than_seven_days_notice(): void
     {
         $this->travelTo(Carbon::parse('2026-12-12 14:00:00'));
@@ -321,6 +407,7 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 0);
     }
 
+    #[TestDox('Impede eventos que se sobreponham a outra reserva durante o intervalo')]
     public function test_event_reservation_cannot_overlap_a_booking_in_the_middle_of_its_date_range(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -343,6 +430,7 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 1);
     }
 
+    #[TestDox('Impede reservas não-evento que abranjam vários dias')]
     public function test_non_event_reservation_cannot_span_multiple_dates(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -366,6 +454,7 @@ class UserReservationControllerTest extends TestCase
         $this->assertDatabaseCount('reservas', 0);
     }
 
+    #[TestDox('Permite alterar o intervalo de datas de um evento')]
     public function test_user_can_update_an_event_reservation_and_keep_its_date_range(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
@@ -402,6 +491,7 @@ class UserReservationControllerTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite alterar os detalhes de um evento sem reaplicar o prazo de antecedência')]
     public function test_user_can_edit_an_event_details_without_reapplying_the_notice_period(): void
     {
         $user = $this->makeUser(1, 'user@example.test');
