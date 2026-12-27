@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('Migrações da aplicação')]
 class ApplicationMigrationsTest extends TestCase
 {
+    #[TestDox('Cria o esquema da aplicação com migrações novas')]
     public function test_fresh_migrations_create_the_application_schema(): void
     {
         Schema::dropAllTables();
@@ -26,6 +29,7 @@ class ApplicationMigrationsTest extends TestCase
         $this->assertTrue(Schema::hasColumn('reservas', 'justificacao_decisao'));
     }
 
+    #[TestDox('Reverte corretamente as duas migrações de autenticação de dois fatores')]
     public function test_rolling_back_both_two_factor_migrations_succeeds(): void
     {
         Schema::dropAllTables();

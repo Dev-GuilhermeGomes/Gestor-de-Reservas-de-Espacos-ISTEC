@@ -10,8 +10,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('Gestão e auditoria de reservas')]
 class GestorControllerAuditTest extends TestCase
 {
     protected function setUp(): void
@@ -93,6 +95,7 @@ class GestorControllerAuditTest extends TestCase
         });
     }
 
+    #[TestDox('Impede recusar uma reserva que já não está pendente nem aprovada')]
     public function test_refusal_rejects_a_reservation_that_is_not_approved(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('RECUSADA');
@@ -109,6 +112,7 @@ class GestorControllerAuditTest extends TestCase
         $response->assertNotFound();
     }
 
+    #[TestDox('Permite editar uma reserva recusada e aprová-la novamente')]
     public function test_refused_reservation_can_be_edited_and_approved_again(): void
     {
         ['manager' => $manager, 'space' => $space, 'reservation' => $reservation] = $this->createDecisionContext('RECUSADA');
@@ -129,6 +133,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite aprovar uma reserva pendente')]
     public function test_pending_reservation_can_be_approved(): void
     {
         ['manager' => $manager, 'space' => $space, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
@@ -149,6 +154,7 @@ class GestorControllerAuditTest extends TestCase
         $response->assertRedirect('/gestor?estado=APROVADA');
     }
 
+    #[TestDox('Impede aprovar uma reserva que se sobreponha a outro pedido pendente')]
     public function test_manager_cannot_approve_a_reservation_that_overlaps_another_pending_request(): void
     {
         [
@@ -186,6 +192,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Rejeita a aprovação de uma reserva passada')]
     public function test_approving_a_past_reservation_is_rejected(): void
     {
         $this->travelTo(now()->setDate(2026, 11, 25)->setTime(12, 0));
@@ -202,6 +209,7 @@ class GestorControllerAuditTest extends TestCase
             ->assertSessionHasErrors('inicio');
     }
 
+    #[TestDox('Envia ao requerente uma notificação com a decisão')]
     public function test_decision_sends_a_notification_to_the_requester(): void
     {
         Notification::fake();
@@ -220,6 +228,7 @@ class GestorControllerAuditTest extends TestCase
         );
     }
 
+    #[TestDox('Regista a decisão do gestor na auditoria')]
     public function test_decision_creates_an_audit_record(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext();
@@ -237,6 +246,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Apresenta a página de pedidos do gestor')]
     public function test_manager_requests_route_serves_the_react_page(): void
     {
         ['manager' => $manager] = $this->createDecisionContext();
@@ -248,6 +258,7 @@ class GestorControllerAuditTest extends TestCase
             ->assertSee('manager.requests');
     }
 
+    #[TestDox('Lista apenas eventos dos espaços geridos pelo gestor')]
     public function test_manager_events_tab_lists_only_events_from_managed_spaces(): void
     {
         ['manager' => $manager, 'requester' => $requester, 'space' => $space] = $this->createDecisionContext('PENDENTE');
@@ -315,6 +326,7 @@ class GestorControllerAuditTest extends TestCase
             ->assertDontSee('Evento de espaço não gerido');
     }
 
+    #[TestDox('Permite recusar uma reserva pendente')]
     public function test_pending_reservation_can_be_rejected(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
@@ -331,6 +343,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Exige uma justificação para recusar uma reserva')]
     public function test_refusing_a_reservation_requires_a_justification(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
@@ -345,6 +358,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite abrir o editor de uma reserva pendente')]
     public function test_manager_can_open_the_editor_for_a_pending_reservation(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext('PENDENTE');
@@ -355,6 +369,7 @@ class GestorControllerAuditTest extends TestCase
             ->assertSee('manager.edit-reservation');
     }
 
+    #[TestDox('Reverte a decisão quando falha o registo na auditoria')]
     public function test_decision_rolls_back_when_audit_persistence_fails(): void
     {
         ['manager' => $manager, 'reservation' => $reservation] = $this->createDecisionContext();
@@ -371,6 +386,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Preserva o histórico ao cancelar uma indisponibilidade')]
     public function test_deleting_unavailability_preserves_its_history(): void
     {
         ['manager' => $manager, 'space' => $space] = $this->createDecisionContext();
@@ -392,6 +408,7 @@ class GestorControllerAuditTest extends TestCase
         ]);
     }
 
+    #[TestDox('Preserva o histórico ao marcar um espaço como disponível')]
     public function test_marking_unavailability_available_preserves_its_history(): void
     {
         ['manager' => $manager, 'space' => $space] = $this->createDecisionContext();

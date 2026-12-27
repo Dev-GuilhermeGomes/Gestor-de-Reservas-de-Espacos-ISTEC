@@ -10,18 +10,22 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('Gestão da conta')]
 class AccountManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    #[TestDox('Convidados são redirecionados ao tentar gerir a conta')]
     public function test_guest_is_redirected_from_account_management(): void
     {
         $this->get('/utilizador/conta')
             ->assertRedirectToRoute('login');
     }
 
+    #[TestDox('Utilizadores autenticados podem consultar a gestão da conta')]
     public function test_authenticated_user_can_view_account_management(): void
     {
         $user = User::factory()->create([
@@ -36,6 +40,7 @@ class AccountManagementTest extends TestCase
             ->assertSee($user->email);
     }
 
+    #[TestDox('Atualiza dados pessoais e fotografia sem permitir alterar o perfil')]
     public function test_user_can_update_personal_details_and_profile_photo_without_changing_role(): void
     {
         Storage::fake('public');
@@ -70,6 +75,7 @@ class AccountManagementTest extends TestCase
         Storage::disk('public')->assertExists($user->profile_photo_path);
     }
 
+    #[TestDox('Rejeita um email que pertence a outro utilizador')]
     public function test_user_cannot_change_email_to_another_users_email(): void
     {
         $user = User::factory()->create();
@@ -84,6 +90,7 @@ class AccountManagementTest extends TestCase
         $this->assertSame($user->email, $user->fresh()->email);
     }
 
+    #[TestDox('Pede confirmação do novo email e mantém o atual ativo até à confirmação')]
     public function test_email_change_sends_confirmation_and_keeps_the_current_email_active(): void
     {
         Notification::fake();
@@ -109,6 +116,7 @@ class AccountManagementTest extends TestCase
         );
     }
 
+    #[TestDox('Ativa o novo email através de uma ligação assinada válida')]
     public function test_signed_email_confirmation_activates_the_new_address(): void
     {
         $newEmail = 'new-address@example.test';
@@ -129,6 +137,7 @@ class AccountManagementTest extends TestCase
         ]);
     }
 
+    #[TestDox('Rejeita confirmações de email inválidas, expiradas ou desatualizadas')]
     public function test_email_confirmation_rejects_an_invalid_signature_or_outdated_request(): void
     {
         $newEmail = 'new-address@example.test';
@@ -159,6 +168,7 @@ class AccountManagementTest extends TestCase
         $this->assertSame($user->email, $user->fresh()->email);
     }
 
+    #[TestDox('Permite reenviar ou cancelar a confirmação de email pendente')]
     public function test_user_can_resend_or_cancel_pending_email_confirmation(): void
     {
         Notification::fake();
@@ -177,6 +187,7 @@ class AccountManagementTest extends TestCase
         $this->assertNull($user->fresh()->pending_email);
     }
 
+    #[TestDox('Rejeita fotografias num formato não suportado')]
     public function test_user_cannot_upload_an_unsupported_profile_photo(): void
     {
         Storage::fake('public');
@@ -193,6 +204,7 @@ class AccountManagementTest extends TestCase
         $this->assertSame([], Storage::disk('public')->allFiles('profile-photos'));
     }
 
+    #[TestDox('Rejeita uma data de nascimento futura')]
     public function test_user_cannot_set_a_future_birth_date(): void
     {
         $user = User::factory()->create();
@@ -207,6 +219,7 @@ class AccountManagementTest extends TestCase
         $this->assertNull($user->fresh()->data_nascimento);
     }
 
+    #[TestDox('Exige a palavra-passe atual correta antes de a alterar')]
     public function test_user_must_confirm_the_current_password_before_changing_it(): void
     {
         $user = User::factory()->create(['password' => 'password-atual']);
@@ -221,6 +234,7 @@ class AccountManagementTest extends TestCase
         $this->assertTrue(Hash::check('password-atual', $user->fresh()->password));
     }
 
+    #[TestDox('Altera a palavra-passe após confirmar a palavra-passe atual')]
     public function test_user_can_change_password_after_confirming_the_current_password(): void
     {
         $user = User::factory()->create(['password' => 'password-atual']);

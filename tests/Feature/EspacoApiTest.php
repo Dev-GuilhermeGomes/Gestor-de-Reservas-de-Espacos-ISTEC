@@ -9,17 +9,21 @@ use App\Models\Pedido;
 use App\Models\TipoUtilizacao;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\TestDox;
 use Tests\TestCase;
 
+#[TestDox('API de espaços')]
 class EspacoApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    #[TestDox('Impede convidados de consultar os espaços')]
     public function test_convidado_nao_acede_aos_espacos(): void
     {
         $this->getJson('/api/v1/espacos')->assertUnauthorized();
     }
 
+    #[TestDox('Lista espaços ativos e permite filtrar por tipo')]
     public function test_utilizador_so_ve_espacos_ativos_e_pode_filtrar_por_tipo(): void
     {
         $utilizador = User::factory()->create();
@@ -34,6 +38,7 @@ class EspacoApiTest extends TestCase
             ->assertJsonPath('data.0.nome', 'Sala 1.01');
     }
 
+    #[TestDox('Mostra apenas equipamentos ativos no detalhe do espaço')]
     public function test_detalhe_do_espaco_mostra_so_equipamentos_ativos(): void
     {
         $utilizador = User::factory()->create();
@@ -48,6 +53,7 @@ class EspacoApiTest extends TestCase
             ->assertJsonPath('data.equipamentos.0.nome', 'Projetor');
     }
 
+    #[TestDox('Não permite consultar um espaço desativado')]
     public function test_utilizador_nao_ve_um_espaco_desativado(): void
     {
         $utilizador = User::factory()->create();
@@ -58,6 +64,7 @@ class EspacoApiTest extends TestCase
             ->assertNotFound();
     }
 
+    #[TestDox('Mostra horários ocupados sem revelar quem fez a reserva')]
     public function test_ocupacao_mostra_horarios_ocupados_sem_revelar_quem_reservou(): void
     {
         $utilizador = User::factory()->create();
@@ -83,6 +90,7 @@ class EspacoApiTest extends TestCase
             ->assertJsonMissingPath('data.reservas.0.motivo');
     }
 
+    #[TestDox('Indica quais os tipos de utilização que precisam de aprovação')]
     public function test_tipos_de_utilizacao_indicam_quais_precisam_de_aprovacao(): void
     {
         $utilizador = User::factory()->create();
@@ -98,6 +106,7 @@ class EspacoApiTest extends TestCase
             ->assertJsonPath('data.1.precisa_aprovacao', true);
     }
 
+    #[TestDox('Permite ao administrador criar um espaço e regista a ação na auditoria')]
     public function test_administrador_cria_um_espaco_e_fica_registado_na_auditoria(): void
     {
         $admin = User::factory()->administrador()->create();
@@ -122,6 +131,7 @@ class EspacoApiTest extends TestCase
         ]);
     }
 
+    #[TestDox('Impede o gestor de criar ou alterar espaços pela API')]
     public function test_gestor_nao_pode_criar_nem_alterar_espacos_pela_api(): void
     {
         $gestor = User::factory()->gestor()->create();
@@ -131,6 +141,7 @@ class EspacoApiTest extends TestCase
         $this->actingAs($gestor)->patchJson('/api/v1/espacos/'.$espaco->id, ['ativo' => false])->assertForbidden();
     }
 
+    #[TestDox('Desativa um espaço sem apagar as reservas existentes')]
     public function test_administrador_desativa_um_espaco_sem_apagar_as_reservas(): void
     {
         $admin = User::factory()->administrador()->create();
@@ -149,6 +160,7 @@ class EspacoApiTest extends TestCase
         ]);
     }
 
+    #[TestDox('Permite ao administrador adicionar e alterar equipamento')]
     public function test_administrador_adiciona_e_altera_um_equipamento(): void
     {
         $admin = User::factory()->administrador()->create();
